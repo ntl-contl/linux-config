@@ -2,6 +2,24 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico (0.x).
 
+## [0.2.1] - 2026-12-11 (proposta; ainda sem tag)
+
+### Fixed
+- `install.sh --check`: um destino que não pode ser lido deixa de aparecer como `ARQUIVO_DIFERENTE` (com a dica de copiar para o repo) e passa a ser `ERRO` ("não foi possível ler…") (REV-030).
+- `install.sh --check`: quando o diretório onde o link seria criado ou trocado não aceita escrita (sem `w` ou sem `x`), os estados que mandavam rodar `./install.sh` (`AUSENTE`, `LINK_OUTRO`, `QUEBRADO`, `ARQUIVO_IGUAL`, `ARQUIVO_DIFERENTE`) passam a ser `ERRO`, como o instalador de fato falharia (REV-032).
+- `install.sh --dry-run`: o aviso de falta de permissão passa a cobrir também o diretório sem `x` e o ancestral que é arquivo (antes passava em silêncio).
+
+### Changed
+- Testes: `chmod_safe` (só em arquivo ou diretório real dentro do HOME de teste, nunca em link) e limpeza que restaura permissões antes de apagar; `skip_if_root` passa a produzir `SKIP` em vez de um PASS vazio (REV-033). Como root, 5 testes aparecem como pulados (antes, 2 deles contavam como PASS).
+- Documentação: Emendas 3 e 4 do roadmap (RISK-001b reclassificado para LOW; STEP-011, REQ-019, RISK-008).
+- Total: 104 testes, contra 98 da 0.2.0.
+
+### Limitações conhecidas (INFO, REV-034)
+- O `--check` ainda não vê: destino-diretório sem escrita nele mesmo (`555`), `~/.dotfiles-backup` sem escrita, sistema de arquivos somente leitura, `chattr +i` e ACLs. O código de saída continua 1 nos casos em que o estado é divergente; só a dica pode estar errada.
+
+### Compatibilidade
+- Nenhuma mudança nos destinos, nos backups ou nos módulos: quem está na 0.2.0 só precisa de `git pull`. Nenhuma mudança de histórico (a reescrita foi antes da 0.2.0).
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

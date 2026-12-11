@@ -49,6 +49,20 @@ assert_link_to() { # <link> <alvo-esperado>
     [[ "$(readlink -- "$1")" == "$2" ]] || fail "$1 aponta para '$(readlink -- "$1")', esperado '$2'"
 }
 
+# chmod_safe <modo> <caminho>: único jeito de testes mudarem permissões
+# (RISK-008). `chmod` segue links: um link do HOME de teste para o repo faria
+# o teste alterar o repositório real (ocorreu na RVW-015). Só age em arquivo
+# ou diretório REAL (não link) cujo caminho resolvido está dentro do HOME de
+# teste. A limpeza do run_test restaura as permissões (u+rwx) antes do rm.
+chmod_safe() {
+    local mode="$1" path="$2" real
+    [[ -e "${path}" && ! -L "${path}" ]] || fail "chmod_safe: não é um arquivo/diretório real: ${path}"
+    real="$(realpath -- "${path}")"
+    [[ "${HOME}" == "${SANDBOX}"/* && "${real}" == "${HOME}"/* ]] \
+        || fail "chmod_safe: fora do HOME de teste (${real})"
+    chmod "${mode}" -- "${path}"
+}
+
 assert_eq() { # <obtido> <esperado> <descrição>
     [[ "$1" == "$2" ]] || fail "$3: obtido '$1', esperado '$2'"
 }
@@ -74,7 +88,7 @@ run_test() { # <nome> <função>
     out="$( (set -euo pipefail
              setup_env
              _guard_sandbox
-             trap 'chmod -R u+w "${SANDBOX}" 2>/dev/null; rm -rf "${SANDBOX}"' EXIT
+             trap 'chmod -R u+rwx "${SANDBOX}" 2>/dev/null; rm -rf "${SANDBOX}"' EXIT
              "${fn}") 2>&1 )"
     rc=$?
     set -e

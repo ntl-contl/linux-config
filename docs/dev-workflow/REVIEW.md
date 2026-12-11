@@ -1853,3 +1853,148 @@ Pontos de atenção para a nova revisão:
 #### Parecer final
 
 **APPROVED.** As três correções foram verificadas de forma independente, a funcionalidade atende aos 6 critérios e não há regressões. REV-030 e REV-032 são INFO e não bloqueiam.
+
+
+---
+
+## STEP-011 — `--check`: destino ilegível e diretório sem permissão de escrita
+
+- **Status da etapa:** APPROVED
+- **Revisão:** RVW-017 — APPROVED (REV-033 LOW; REV-034 INFO)
+- **Requisitos:** REQ-019 (Emenda 4; trata REV-030 e REV-032; RISK-008)
+
+### Alterações
+
+| Arquivo | Conteúdo |
+|---|---|
+| `lib/common.sh` | `content_compare` (0 igual, 1 diferente, 2 ilegível); `content_matches` passa a usá-lo (contrato igual); `_nearest_existing_dir` e `_dir_is_writable` (`-d`, `-w`, `-x`), usados por `warn_if_not_writable` (dry-run) e `check_item`; `check_item` reestruturado (calcula o estado e, para todo estado diferente de `OK`, valida o ancestral: não é diretório → `ERRO`; sem `w`/`x` → `ERRO`); ilegível → `ERRO` sem a dica de `diff`; `_check_erro` |
+| `tests/helpers.sh` | `chmod_safe` (RISK-008: só arquivo/diretório real, não link, com caminho resolvido dentro do HOME de teste); a limpeza do `run_test` passa a `chmod -R u+rwx` (restaura até diretórios `000` antes do `rm`) |
+| `tests/test_common.sh` | +4 testes: TEST-023 (`content_compare` e ilegível), TEST-024 (pai sem escrita nos 5 estados, `500` e `600`, e o controle com `OK`) e `warn_if_not_writable` (inclui sem `x` e ancestral ausente criável) |
+| `tests/test_install.sh` | +2 testes: TEST-024 de integração (`--check` e `install.sh` real falham no mesmo estado; permissão corrigida volta aos estados originais; permissões e hashes do repo idênticos) e TEST-025 (`chmod_safe` recusa link para o repo, link dentro de diretório real, pai link e caminho fora do HOME) |
+| `README.md` | linha do estado `ERRO` |
+
+Nenhum teste existente foi alterado (0 linhas removidas em `tests/test_*.sh`).
+
+### Decisões tomadas na implementação
+
+- `warn_if_not_writable` agora trata como existente um link quebrado e passa a avisar quando o ancestral não é diretório gravável; antes, um arquivo no caminho passava sem aviso no dry-run. Mudança pequena e coerente com o `--check`.
+- `ERRO` de leitura vale para origem ilegível também (a mensagem fala em "não foi possível ler <destino>").
+- Limitações (do planejamento): sistema de arquivos somente leitura, `chattr +i` e ACLs não são detectados; os `ERRO` de permissão não cobrem os **órfãos** (a poda precisaria de escrita no diretório).
+
+### Testes executados
+
+| Comando | Resultado |
+|---|---|
+| `shellcheck -x` em todos os `.sh` | sem avisos |
+| `tests/run.sh` | rc 0: common 30, install 27, modules 20, packages 22, security 5 (104 testes) |
+| Vermelho antes do código | 4 falhas em `test_common` e 1 em `test_install` (os testes novos), 0 nos antigos |
+| `./install.sh --check` no HOME real | rc 0, 29 `OK`, stderr vazio, `~/.dotfiles-backup` intacto |
+| Permissões e hashes de `claude/`, `tmux/`, `bash/` do repo | idênticos antes e depois (incluindo `claude/skills/dev-code` em `775`) |
+| Mutações (cópia do repo, sem `.git`) | **10/11 detectadas**: ilegível volta a "diferente"; rc 2 tratado como igual; sem a checagem de escrita; checagem só no `AUSENTE`; checagem também no `OK`; sem `-x`; dry-run só com `-w`; link quebrado como ancestral ignorado; `chmod_safe` sem guarda do HOME; `check_item` escrevendo (touch). A não detectada (tirar só a guarda `! -L` do `chmod_safe`) é **mutante equivalente**: o `realpath` resolve o link para fora do HOME e a guarda seguinte barra do mesmo jeito |
+| Container (TEST-017, `ubuntu:24.04`, root) | 0 falhas; os testes de permissão não verificam nada como root (root ignora permissões). *Correção da RVW-017:* em `test_common` eles saem com 0 e contam como **PASS**, não como SKIP (REV-033); em `test_install` são SKIP de verdade |
+
+### Critérios de aceitação (ROADMAP, STEP-011)
+
+| # | Critério | Evidência | Resultado |
+|---|---|---|---|
+| 1 | `content_compare` 0/1/2; `content_matches` igual ao anterior | `t023_content_compare` | PASS |
+| 2 | Ilegível → `ERRO` sem dica de cópia; legível e diferente segue `ARQUIVO_DIFERENTE` | `t023b_check_destino_ilegivel` (diretório `000`, subdiretório `000`, arquivo `000` e o controle) | PASS |
+| 3 | Pai sem escrita/`x` → `ERRO` em todo estado que manda rodar o `install.sh`; o instalador real também falha | `t024_check_pai_sem_escrita`, `t024c_check_pai_sem_escrita_integracao` | PASS |
+| 4 | `--dry-run` avisa e cobre o caso sem `x` | `t024b_warn_if_not_writable` | PASS |
+| 5 | Não-regressão: TEST-021 e testes REV-011/013/029 sem edição | `run.sh` rc 0 com os testes antigos inalterados | PASS |
+| 6 | `tests/run.sh` rc 0 e `--check` real 29 `OK` | acima | PASS |
+
+### Riscos conhecidos e pontos de atenção para a revisão
+
+- **RISK-008:** os testes de permissão só rodam fora de root, e todos os `chmod` passam por `chmod_safe`. Conferir se algum `chmod` direto restou nos testes novos (não há) e que a limpeza do `run_test` não deixa diretórios sem permissão.
+- A reestruturação do `check_item` mexeu em todos os ramos; os testes do STEP-010 (TEST-019 a 022 e REV-028/029/031) passam sem edição.
+- `ERRO` esconde o estado original enquanto a permissão estiver errada (decisão confirmada na Emenda 4).
+- O container não exercita as permissões (root); rodar a suíte como usuário comum, o que o `run.sh` local já faz.
+
+
+---
+
+### RVW-017 — Parecer da revisão do STEP-011 (2026-12-11)
+
+**Escopo:** `lib/common.sh` (`content_compare`, `content_matches`, `_nearest_existing_dir`, `_dir_is_writable`, `warn_if_not_writable`, `check_item`, `_check_erro`), `tests/helpers.sh` (`chmod_safe`, limpeza do `run_test`), `tests/test_common.sh`, `tests/test_install.sh`, README. REQ-019; TEST-023 a TEST-025; RISK-008; Emenda 4.
+
+**Limitação de independência:** mesma sessão de agente da implementação; agentes especializados não foram acionados. Compensado com sondas novas, todas em **cópias** do repositório e em HOMEs de teste, comparando o `--check` com o que o instalador real faz (lição da RVW-015).
+
+#### Testes executados pelo revisor
+
+| Verificação | Resultado |
+|---|---|
+| `shellcheck -x` em todos os `.sh` | sem avisos |
+| `tests/run.sh` (uid 1000) | rc 0: common 30, install 27, modules 20, packages 22, security 5 (104 testes) |
+| Diff | `lib/common.sh`, `tests/helpers.sh`, `tests/test_*.sh` e README; nenhum teste existente editado (0 linhas removidas) |
+| `test_common.sh` e `test_install.sh` **como root** (container `ubuntu:24.04`, repo montado somente leitura) | `test_common`: 30 passaram, 0 SKIP → os 4 testes novos de permissão contam como PASS sem verificar nada (REV-033). `test_install`: 25 passaram, 2 pulados (correto) |
+| P3: `chmod -R u+rwx` da limpeza com um link para diretório fora do sandbox (modo 500) | alvo continua 500: a limpeza **não segue links** |
+| P4: diretório de destino `555` (pai gravável): `--check` x `install.sh` | `--check`: `ARQUIVO_IGUAL` ("rode ./install.sh (sem perda)"); `install.sh`: falha (1 erro) → REV-034 |
+| P5: `~/.dotfiles-backup` com `500`, `.bashrc` divergente | `--check`: `ARQUIVO_DIFERENTE`; `install.sh`: falha (1 erro) → REV-034 |
+| P6: `--dry-run` com `~/.claude-terminal` arquivo | agora avisa e sai com 1 (antes passava em silêncio); a mensagem diz "sem permissão de escrita em <arquivo>" → REV-034 |
+| P7: origem do repo ilegível | `ERRO` de leitura, mas a mensagem culpa o destino → REV-034 |
+| P8: pai `--x` (sem leitura) com links corretos | `--check` rc 0, 26 `OK` (nenhum falso `ERRO`) |
+| `./install.sh --check` no HOME real | rc 0, 29 `OK`, stderr vazio, `~/.dotfiles-backup` intacto |
+| Repositório antes/depois das sondas (arquivos, tamanhos, permissões, datas) | idêntico; `claude/skills/dev-code` em `775` |
+
+#### Verificação dos critérios (ROADMAP, STEP-011)
+
+| # | Critério | Resultado |
+|---|---|---|
+| 1 | `content_compare` 0/1/2; `content_matches` inalterado | PASS (`t023_content_compare`; os testes antigos de `warn_if_diverged` e REV-011/013 passam sem edição) |
+| 2 | Ilegível → `ERRO` sem dica de cópia; legível e diferente segue `ARQUIVO_DIFERENTE` | PASS (`t023b`, só fora de root) |
+| 3 | Pai sem escrita/`x` → `ERRO` nos 5 estados; o instalador real também falha | PASS (`t024`, `t024c`; confirmado de forma independente em P4 a P8 para os casos vizinhos) |
+| 4 | `--dry-run` avisa e cobre o caso sem `x` | PASS (`t024b`; P6) |
+| 5 | Não-regressão (TEST-021, REV-011/013/029) | PASS |
+| 6 | `tests/run.sh` rc 0; `--check` real 29 `OK` | PASS |
+
+#### Apontamentos
+
+**REV-033 — Testes de permissão de `test_common.sh` passam como PASS quando rodam como root**
+
+- Categoria: TEST
+- Severidade: LOW
+- Local: `tests/test_common.sh`, `skip_if_root` (usado por `t023b`, `t024`, `t024b`)
+- Evidência: P2. Como root, `skip_if_root` imprime "(ignorado)" e sai com 0; o `run_test` conta PASS (`30 passaram, 0 falharam`). Em `test_install.sh` o mesmo caso usa `skip` e aparece como `SKIP` (`25 passaram, 2 pulados`).
+- Impacto: um falso verde em ambiente root (CI, container) sem cobertura do REQ-019. O `REVIEW.md` da implementação dizia "pulados", o que só vale para `test_install`.
+- Recomendação: trocar `skip_if_root` por `skip "root ignora permissões"` nos testes novos (ou fazer o helper usar `skip`; os dois testes antigos que o usam ganham o mesmo comportamento). Não bloqueia: o `run.sh` roda como usuário comum nesta máquina.
+
+**REV-034 — Falsos-OK vizinhos que o STEP-011 não cobre**
+
+- Categoria: FUNCTIONAL
+- Severidade: INFO
+- Local: `lib/common.sh`, `check_item` / `warn_if_not_writable`
+- Evidência: P4 a P7.
+  1. **Destino-diretório sem escrita nele mesmo (`555`)** com pai gravável: `--check` diz `ARQUIVO_IGUAL` ("sem perda") e o `install.sh` falha ao movê-lo para o backup (renomear diretório para outro pai exige escrita nele).
+  2. **`~/.dotfiles-backup` sem escrita** (ou no caminho de backup): `--check` não vê; o `install.sh` falha.
+  3. **Mensagem do dry-run** para ancestral que é arquivo diz "sem permissão de escrita em <arquivo>" (o `--check` já diz "não é um diretório").
+  4. **Origem do repo ilegível** vira `ERRO` de leitura, mas a mensagem cita o destino.
+- Impacto: baixo; casos raros, e o código de saída do `--check` continua 1 nos casos 1 e 2 (só a dica está errada). Já cabem na limitação documentada na Emenda 4 ("permissões clássicas").
+- Recomendação (opcional): registrar 1 e 2 como limitação no README/RELEASE; ajustar as mensagens 3 e 4 se alguém esbarrar.
+
+#### Arquitetura, segurança e performance
+
+- Arquitetura: a reestruturação do `check_item` (calcula o estado e, só para estados diferentes de `OK`, valida o ancestral) é mais simples que a versão anterior e reaproveita os helpers no dry-run, sem duplicação. Contrato dos módulos e ADR-011 intactos.
+- Segurança: o `--check` continua somente leitura (TEST-021 sem edição, mutação `touch` detectada). `chmod_safe` fecha o RISK-008: recusa link, pai-link para o repo e caminho fora do HOME; a limpeza com `chmod -R u+rwx` não segue links (P3). Sem achados.
+- Performance: dois testes de permissão por item, desprezível.
+
+#### Riscos residuais
+
+- RISK-008: mitigado (guardas testadas por mutação; mutante equivalente documentado).
+- REV-033 (LOW) e REV-034 (INFO) em aberto; nenhum bloqueia.
+- Os testes de permissão não exercitam nada como root (o container TEST-017 não os cobre).
+- Sistema de arquivos somente leitura, `chattr +i` e ACLs continuam fora (Emenda 4).
+
+#### Parecer final
+
+**APPROVED.** O REQ-019 está atendido e verificado de forma independente, sem regressões e sem mudança nos testes existentes. REV-033 (LOW) é melhoria de teste recomendada; REV-034 (INFO) é observação.
+
+
+### Correção do REV-033 (STEP-011, pós-RVW-017, 2026-12-11)
+
+| Apontamento | Correção | Evidência |
+|---|---|---|
+| **REV-033** (LOW) | `skip_if_root` em `tests/test_common.sh` passa a chamar `skip` (SKIP, rc 77) em vez de `exit 0`; os dois testes antigos que também o usam ganham o mesmo comportamento | Como root (container): `test_common` 25 passaram, **5 pulados** (`REV-005` x2, `TEST-023`, `TEST-024` x2); `test_install` 25 passaram, 2 pulados; antes, 30 PASS vazios. Como usuário comum: 30 passaram, 0 pulados. Mutação (helper volta a `exit 0`) → como root volta a mostrar `30 passaram` e é detectada pela diferença |
+| REV-034 (INFO) | não tratado; registrado como limitação no CHANGELOG e no RELEASE | — |
+
+Observação: esta correção **não passou por revisão independente** (mudança de um helper de teste). Os 104 testes passam (uid 1000), `shellcheck` sem avisos, `--check` no HOME real 29 `OK`.

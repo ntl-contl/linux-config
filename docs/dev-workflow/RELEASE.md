@@ -1,4 +1,93 @@
-# RELEASE — linux-config v0.2.0
+# RELEASE — linux-config v0.2.1
+
+- **Estado:** `READY` (tecnicamente preparada). **Não autorizada**: commit, tag e push dependem do usuário.
+- **Data da preparação:** 2026-12-11
+- As releases anteriores (v0.2.0 e v0.1.0) estão preservadas no fim deste arquivo.
+
+## 1. Identificação
+
+| Item | Valor |
+|---|---|
+| Versão proposta | `v0.2.1` (SemVer 0.x, PATCH: correção de falsos-OK do `--check`, sem funcionalidade nova) |
+| Branch | `master` |
+| Base | `v0.2.0` (`722fe7b`); `origin/master` em `79a2e36` |
+| Commit de referência | **ainda não existe**: o STEP-011, o REV-033 e esta preparação estão na árvore de trabalho, sem commit. Preencher com o hash do commit da release depois que o usuário pedir o commit |
+| Destino | máquinas Linux pessoais via `git clone`/`git pull` + `./install.sh`. Sem ambiente produtivo |
+
+## 2. Escopo
+
+STEP-011 (REQ-019, Emenda 4): REV-030 e REV-032 (INFO da RVW-016), mais o REV-033 (LOW da RVW-017). Fora do escopo: REV-034 (INFO, falsos-OK vizinhos). Commits desde a `v0.2.0` (já no repo): `79a2e36` (registro `DEPLOYED`), `e705cf7` (Emenda 4); o STEP-011 ainda será commitado.
+
+Alterações em código (`git diff v0.2.0 -- . ':!docs'`): `lib/common.sh`, `tests/helpers.sh`, `tests/test_common.sh`, `tests/test_install.sh`, `README.md`. Nenhum teste existente foi removido; um helper (`skip_if_root`) mudou de comportamento (REV-033). Nenhuma alteração fora do escopo.
+
+## 3. Revisões
+
+| Etapa | Parecer |
+|---|---|
+| STEP-011 | `APPROVED` na RVW-017 (REV-033 LOW, REV-034 INFO) |
+| Correção do REV-033 (pós-RVW-017) | **sem revisão independente**: troca de 1 helper de teste, verificada como root no container e por mutação (volta ao `exit 0` → detectada) |
+| STEP-001 a 010 | já `APPROVED` nas versões anteriores |
+
+Limitação: revisão feita na mesma sessão de agente da implementação; agentes especializados não foram acionados.
+
+## 4. Testes
+
+Executados na árvore de trabalho (o commit ainda não existe): numa **cópia limpa sem `.git`** (arquivos versionados e novos) e no repositório real para a suíte de segurança, que depende do git.
+
+| Verificação | Resultado |
+|---|---|
+| `tests/run.sh` na cópia limpa (uid 1000) | rc 0: shellcheck (14 arquivos), 30, 27, 20 e 22 testes; a suíte de segurança é pulada sem `.git` (5 pulados, esperado) |
+| `tests/run.sh` no repositório real (uid 1000) | rc 0: 30, 27, 20, 22 e 5 testes (104), 0 falhas |
+| `test_common` e `test_install` como root (container `ubuntu:24.04`) | 5 e 2 testes de permissão pulados com `SKIP`, 0 falhas |
+| `tests/container/test017_ubuntu.sh` (instalação num Ubuntu limpo, root) | 0 falhas |
+| `./install.sh --check` no HOME real | rc 0, 29 `OK`, stderr vazio, `~/.dotfiles-backup` intacto |
+| Mutações (STEP-011: 10 de 11; REV-033: 1 de 1) | detectadas; a restante é mutante equivalente |
+
+Limitação: o container roda como root, que ignora permissões; os testes de permissão só têm efeito fora de root.
+
+## 5. Banco de dados
+
+Não há. Sem migrations.
+
+## 6. Dependências
+
+Nenhuma nova. TPM e `tmux-wifi` continuam sem versão fixada (herdado da 0.1.0).
+
+## 7. Configurações
+
+Nenhuma variável nova nem segredo.
+
+## 8. Procedimento de instalação (equivale ao deploy)
+
+- **Quem está na 0.2.0** (inclusive esta máquina): `git pull`. Os links já apontam para o clone. Conferir com `./install.sh --check` (esperado: rc 0, 29 `OK`).
+- **Máquina nova:** como na 0.1.0 (`git clone`, `./install.sh --dry-run --packages`, `./install.sh --packages`, `./install.sh --check`).
+
+## 9. Rollback
+
+- **Código:** `git checkout v0.2.0` (os destinos não mudam entre as versões, então a reversão vale na hora). O `--check` volta ao comportamento anterior (com os dois falsos-OK).
+- Sem dados persistentes além de arquivos de configuração. Sem mudança de histórico nesta versão.
+
+## 10. Monitoramento
+
+Não se aplica a serviços. Sinal de problema: `./install.sh --check` com rc 1 ou qualquer linha `[aviso]`/`[erro]`.
+
+## 11. Riscos residuais
+
+1. **`/config` interativo ainda não confirmado** (RISK-001a, P=2). *Ação do usuário.*
+2. **REV-034 (INFO)**: `--check` não vê destino-diretório `555`, backup sem escrita, FS somente leitura, `chattr +i` e ACLs; duas mensagens imprecisas (dry-run com arquivo no caminho; origem ilegível).
+3. **Testes de permissão só valem fora de root**; como root, aparecem como `SKIP`.
+4. **Correção do REV-033 sem revisão independente** (trivial) e revisão da etapa na mesma sessão da implementação.
+5. **RISK-001b LOW**: a verificação é manual; nada roda o `--check` sozinho.
+6. **TPM e plugins sem versão fixada** (herdado).
+7. A sessão `local` do tmux segue com a config antiga até `tmux source-file ~/.tmux.conf`.
+
+## 12. Parecer
+
+**READY**, com a ressalva de que o commit de referência ainda não existe. Código, revisões e testes estão consistentes com a árvore de trabalho validada. `READY` não é autorização: o commit do STEP-011 e desta preparação, a tag `v0.2.1` e o push dependem do usuário.
+
+---
+
+# Release anterior — v0.2.0 (preservada)
 
 - **Estado:** `DEPLOYED` (publicada em 2026-12-11). Autorizada pelo usuário (commit, tag e push), executada e confirmada no remoto: `origin/master` e a tag `v0.2.0` (anotada) apontam para `722fe7b`; a `v0.1.0` segue em `af930ce`.
 - **Data da preparação:** 2026-12-11

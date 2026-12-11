@@ -443,6 +443,63 @@ t020c_check_ancestral_arquivo() {
     assert_eq "${RC}" 1 "o install.sh falha no mesmo estado que o --check marcou como ERRO"
 }
 
+# Permissões e hash dos arquivos de origem (RISK-008): o repo não pode mudar.
+repo_perm_snapshot() { (cd "${REPO_ROOT}" && find tmux bash claude -printf '%p %m\n' | LC_ALL=C sort); repo_sources_snapshot; }
+
+# TEST-024 (integração): pai sem escrita → ERRO no --check e falha no install.
+t024c_check_pai_sem_escrita_integracao() {
+    [[ "${EUID}" -ne 0 ]] || skip "root ignora permissões"
+    local before; before="$(repo_perm_snapshot)"
+    install
+    assert_eq "${RC}" 0 "instalação inicial"
+    # ausente: remove um link de skill; diferente: troca um agent por arquivo editado
+    rm "${HOME}/.claude/skills/dev-code"
+    local ag="${HOME}/.claude/agents/security-auditor.md" src
+    src="$(readlink -- "${ag}")"
+    rm "${ag}"; { cat "${src}"; printf '# local\n'; } > "${ag}"
+    chmod_safe 500 "${HOME}/.claude/skills"
+    chmod_safe 500 "${HOME}/.claude/agents"
+    install --check --only claude
+    chmod_safe 700 "${HOME}/.claude/skills"; chmod_safe 700 "${HOME}/.claude/agents"
+    assert_eq "${RC}" 1 "código de saída do --check"
+    assert_eq "$(check_value ERRO)" 2 "um ERRO por diretório sem escrita"
+    assert_eq "$(check_value AUSENTE)" 0 "o AUSENTE virou ERRO"
+    assert_eq "$(check_value ARQUIVO_DIFERENTE)" 0 "o ARQUIVO_DIFERENTE virou ERRO"
+    grep -q "sem permissão de escrita em ${HOME}/.claude/skills" "${SANDBOX}/err" || fail "skills: $(err)"
+    grep -q "sem permissão de escrita em ${HOME}/.claude/agents" "${SANDBOX}/err" || fail "agents: $(err)"
+    # consistência: com as mesmas permissões o instalador real também falha
+    chmod_safe 500 "${HOME}/.claude/skills"; chmod_safe 500 "${HOME}/.claude/agents"
+    install --only claude
+    chmod_safe 700 "${HOME}/.claude/skills"; chmod_safe 700 "${HOME}/.claude/agents"
+    assert_eq "${RC}" 1 "o install.sh falha no mesmo estado que o --check marcou como ERRO"
+    # corrigida a permissão, o --check volta aos estados originais
+    install --check --only claude
+    assert_eq "$(check_value AUSENTE)" 1 "AUSENTE de volta"
+    assert_eq "$(check_value ARQUIVO_DIFERENTE)" 1 "ARQUIVO_DIFERENTE de volta"
+    assert_eq "$(check_value ERRO)" 0 "sem ERRO"
+    assert_eq "$(repo_perm_snapshot)" "${before}" "permissões e conteúdo do repositório"
+}
+
+# TEST-025: chmod_safe recusa links (inclusive para o repo) e caminhos fora do HOME.
+t025_chmod_isolado() {
+    local mode; mode="$(stat -c %a "${REPO_ROOT}/claude/skills")"
+    local before; before="$(repo_perm_snapshot)"
+    ln -s "${REPO_ROOT}/claude/skills" "${HOME}/lnk"
+    if (chmod_safe 000 "${HOME}/lnk") 2>/dev/null; then fail "chmod_safe aceitou um link para o repo"; fi
+    mkdir -p "${HOME}/real"; ln -s "${REPO_ROOT}/claude/skills" "${HOME}/real/dentro"
+    if (chmod_safe 000 "${HOME}/real/dentro") 2>/dev/null; then fail "chmod_safe aceitou link dentro de dir real"; fi
+    mkdir -p "${SANDBOX}/fora"
+    if (chmod_safe 000 "${SANDBOX}/fora") 2>/dev/null; then fail "chmod_safe aceitou caminho fora do HOME"; fi
+    # pai que é link para o repo: o caminho real sai do HOME
+    ln -s "${REPO_ROOT}/claude" "${HOME}/pai"
+    if (chmod_safe 000 "${HOME}/pai/skills") 2>/dev/null; then fail "chmod_safe aceitou pai link para o repo"; fi
+    mkdir -p "${HOME}/ok"; chmod_safe 500 "${HOME}/ok"
+    assert_eq "$(stat -c %a "${HOME}/ok")" 500 "o caso legítimo funciona"
+    chmod_safe 700 "${HOME}/ok"
+    assert_eq "$(stat -c %a "${REPO_ROOT}/claude/skills")" "${mode}" "permissão de claude/skills do repo"
+    assert_eq "$(repo_perm_snapshot)" "${before}" "repositório"
+}
+
 t021_check_somente_leitura() {
     install
     sed -i '$a # editado' "${HOME}/.tmux.conf"
@@ -514,6 +571,8 @@ run_test "TEST-020 check: cenários reais (sed -i etc.)"   t020_check_cenarios_r
 run_test "TEST-020 check: HOME vazio e item novo"         t020b_check_home_vazio_e_item_novo
 run_test "REV-029 check: ancestral é arquivo → ERRO"      t020c_check_ancestral_arquivo
 run_test "TEST-021 check é somente leitura"               t021_check_somente_leitura
+run_test "TEST-024 check: pai sem escrita, como o install" t024c_check_pai_sem_escrita_integracao
+run_test "TEST-025 chmod_safe isolado do repositório"     t025_chmod_isolado
 run_test "TEST-022 check: argumentos"                     t022_check_argumentos
 
 finish_tests

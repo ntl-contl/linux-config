@@ -97,7 +97,7 @@ arquivos com `sed -i` ou antes de commitar.
 | `ARQUIVO_IGUAL` | virou arquivo comum, mas é igual ao repo | `./install.sh` (sem perda) |
 | `ARQUIVO_DIFERENTE` | virou arquivo comum e **difere** do repo | copie as mudanças para o repo (`diff -r <repo> <HOME>`) e depois `./install.sh` |
 | `ORFAO` | link para algo que não existe mais no repo | `./install.sh` remove |
-| `ERRO` | origem ou destino inválido, ou um ancestral do destino é um arquivo (não dá para criar o link) | corrigir o módulo ou mover o arquivo do caminho |
+| `ERRO` | origem ou destino inválido; um ancestral do destino é um arquivo; o destino não pode ser lido; ou o diretório onde o link seria criado não aceita escrita (sem `w` ou `x`), de modo que o `./install.sh` falharia | corrigir o módulo, mover o arquivo do caminho ou ajustar a permissão (`chmod u+rwx <dir>`) e rodar o `--check` de novo |
 
 ## Editando as configurações
 

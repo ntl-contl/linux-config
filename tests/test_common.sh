@@ -229,11 +229,10 @@ t_home_invalido() {
 # ----------------------------------------------------------------------
 
 # Sem permissão de escrita, o teste de falha real não funciona como root.
+# Usa `skip` (SKIP, rc 77), e não `exit 0`: como PASS, o teste daria um falso
+# verde sem verificar nada (REV-033).
 skip_if_root() {
-    if [[ "${EUID}" -eq 0 ]]; then
-        echo "    (ignorado: root ignora permissões de diretório)"
-        exit 0
-    fi
+    [[ "${EUID}" -ne 0 ]] || skip "root ignora permissões de diretório"
 }
 
 # REV-005 — `mv` do backup falha e link_item é chamado com `||` (set -e
@@ -475,6 +474,116 @@ t020e_check_nao_escreve_nada() {
     [[ ! -e "${HOME}/.dotfiles-backup" ]] || fail "check criou o diretório de backup"
 }
 
+# ----------------------------------------------------------------------
+# STEP-011: REV-030 (destino ilegível) e REV-032 (pai sem permissão)
+# ----------------------------------------------------------------------
+
+rc_of() { local rc=0; "$@" || rc=$?; echo "${rc}"; }
+
+# check_erro <origem> <destino> <trecho da mensagem>: o check_item deve
+# falhar (rc 1), contar um ERRO e nenhum outro estado, e dizer o motivo.
+check_erro() {
+    local st rc=0
+    for st in "${!CHECK_COUNT[@]}"; do CHECK_COUNT[$st]=0; done
+    check_item "$1" "$2" >"${SANDBOX}/ck" 2>&1 || rc=$?
+    assert_eq "${rc}" 1 "rc do check_item para $2"
+    assert_eq "${CHECK_COUNT[ERRO]}" 1 "ERRO para $2"
+    assert_eq "$(check_problem_count)" 1 "só o ERRO é contado para $2"
+    grep -qF -- "$3" "${SANDBOX}/ck" || fail "mensagem sem '$3': $(cat "${SANDBOX}/ck")"
+}
+
+t023_content_compare() {
+    load_lib
+    local src="${REPO_DIR}/tmux/tmux.conf" d="${HOME}/d"
+    mkdir -p "${d}"
+    cp "${src}" "${d}/igual"
+    { cat "${src}"; printf '# local\n'; } > "${d}/diferente"
+    assert_eq "$(rc_of content_compare "${src}" "${d}/igual")" 0 "arquivo igual"
+    assert_eq "$(rc_of content_compare "${src}" "${d}/diferente")" 1 "arquivo diferente"
+    assert_eq "$(rc_of content_compare "${REPO_DIR}/claude/skills/demo" "${d}/igual")" 1 "tipos diferentes"
+    assert_eq "$(rc_of content_compare "${src}" "${d}/nao-existe")" 1 "destino inexistente"
+    cp -r "${REPO_DIR}/claude/skills/demo" "${d}/dir-igual"
+    assert_eq "$(rc_of content_compare "${REPO_DIR}/claude/skills/demo" "${d}/dir-igual")" 0 "diretório igual"
+    printf 'x\n' >> "${d}/dir-igual/SKILL.md"
+    assert_eq "$(rc_of content_compare "${REPO_DIR}/claude/skills/demo" "${d}/dir-igual")" 1 "diretório diferente"
+    # content_matches mantém o contrato: 0 só se igual
+    content_matches "${src}" "${d}/igual" || fail "content_matches: igual"
+    if content_matches "${src}" "${d}/diferente"; then fail "content_matches: diferente"; fi
+}
+
+t023b_check_destino_ilegivel() {
+    skip_if_root
+    load_lib
+    local src="${REPO_DIR}/claude/skills/demo" d="${HOME}/sk" f="${REPO_DIR}/tmux/tmux.conf"
+    mkdir -p "${d}"
+    # diretório de destino sem leitura (o caso do REV-030)
+    cp -r "${src}" "${d}/semleitura"; chmod_safe 000 "${d}/semleitura"
+    assert_eq "$(rc_of content_compare "${src}" "${d}/semleitura")" 2 "diretório ilegível"
+    if content_matches "${src}" "${d}/semleitura"; then fail "content_matches aceitou ilegível"; fi
+    check_erro "${src}" "${d}/semleitura" "não foi possível ler"
+    if grep -q 'diff -r' "${SANDBOX}/ck"; then fail "ilegível não deve sugerir copiar para o repo"; fi
+    # subdiretório ilegível dentro de um destino legível
+    cp -r "${src}" "${d}/subilegivel"; mkdir "${d}/subilegivel/x"; chmod_safe 000 "${d}/subilegivel/x"
+    mkdir "${src}/x"                                             # (origem de teste, no FAKE_REPO)
+    check_erro "${src}" "${d}/subilegivel" "não foi possível ler"
+    rmdir "${src}/x"
+    # arquivo de destino sem leitura
+    cp "${f}" "${d}/arq"; chmod_safe 000 "${d}/arq"
+    assert_eq "$(rc_of content_compare "${f}" "${d}/arq")" 2 "arquivo ilegível"
+    check_erro "${f}" "${d}/arq" "não foi possível ler"
+    # controle: legível e diferente continua ARQUIVO_DIFERENTE
+    { cat "${f}"; printf '# local\n'; } > "${d}/dif"
+    check_state "${f}" "${d}/dif" ARQUIVO_DIFERENTE
+}
+
+t024_check_pai_sem_escrita() {
+    skip_if_root
+    load_lib
+    local src="${REPO_DIR}/tmux/tmux.conf" p="${HOME}/p" st
+    mkdir -p "${p}"
+    printf 'outro\n' > "${SANDBOX}/outro"
+    ln -s "${SANDBOX}/outro" "${p}/outro"
+    ln -s "${SANDBOX}/some" "${p}/quebrado"
+    cp "${src}" "${p}/igual"
+    { cat "${src}"; printf '# local\n'; } > "${p}/diferente"
+    ln -s "${src}" "${p}/ok"
+    # controle: pai gravável → os estados de sempre
+    check_state "${src}" "${p}/outro" LINK_OUTRO
+    check_state "${src}" "${p}/quebrado" QUEBRADO
+    check_state "${src}" "${p}/igual" ARQUIVO_IGUAL
+    check_state "${src}" "${p}/diferente" ARQUIVO_DIFERENTE
+    check_state "${src}" "${p}/novo" AUSENTE
+    check_state "${src}" "${p}/a/b/novo" AUSENTE
+    chmod_safe 500 "${p}"                                         # sem escrita
+    for st in outro quebrado igual diferente novo a/b/novo; do
+        check_erro "${src}" "${p}/${st}" "sem permissão de escrita em ${p}"
+    done
+    check_state "${src}" "${p}/ok" OK                              # nada a fazer: continua OK
+    chmod_safe 600 "${p}"                                         # sem x (não entra no diretório)
+    check_erro "${src}" "${p}/novo" "sem permissão de escrita em ${p}"
+    chmod_safe 700 "${p}"
+    check_state "${src}" "${p}/novo" AUSENTE
+}
+
+t024b_warn_if_not_writable() {
+    skip_if_root
+    load_lib
+    local p="${HOME}/p"
+    mkdir -p "${p}"
+    COUNT_ERRORS=0; warn_if_not_writable "${p}/x" 2>/dev/null
+    assert_eq "${COUNT_ERRORS}" 0 "pai gravável não avisa"
+    chmod_safe 500 "${p}"
+    COUNT_ERRORS=0; warn_if_not_writable "${p}/x" 2>"${SANDBOX}/w"
+    assert_eq "${COUNT_ERRORS}" 1 "sem escrita avisa"
+    grep -q "sem permissão de escrita em ${p}" "${SANDBOX}/w" || fail "mensagem: $(cat "${SANDBOX}/w")"
+    chmod_safe 600 "${p}"                                         # com escrita e sem x: também falha
+    COUNT_ERRORS=0; warn_if_not_writable "${p}/x" 2>/dev/null
+    assert_eq "${COUNT_ERRORS}" 1 "sem x avisa"
+    chmod_safe 700 "${p}"
+    COUNT_ERRORS=0; warn_if_not_writable "${p}/sub/x" 2>/dev/null
+    assert_eq "${COUNT_ERRORS}" 0 "ancestral ausente mas criável não avisa"
+}
+
 t_content_matches() {
     load_lib
     local a="${SANDBOX}/a" b="${SANDBOX}/b"
@@ -515,5 +624,9 @@ run_test "TEST-020 check: erros"                          t020c_check_erros
 run_test "TEST-020 check: órfãos (e prune igual)"         t020d_check_orfaos
 run_test "TEST-021 check não escreve nada (lib)"          t020e_check_nao_escreve_nada
 run_test "content_matches"                                t_content_matches
+run_test "TEST-023 content_compare (0/1/2)"               t023_content_compare
+run_test "TEST-023 check: destino ilegível → ERRO"        t023b_check_destino_ilegivel
+run_test "TEST-024 check: pai sem escrita → ERRO"         t024_check_pai_sem_escrita
+run_test "TEST-024 dry-run: pai sem escrita/x"            t024b_warn_if_not_writable
 
 finish_tests

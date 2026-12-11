@@ -24,6 +24,8 @@
 #   prune_orphans <diretório-no-home>
 #   warn_if_diverged <origem> <destino>
 #   warn_if_not_writable <destino>
+#   content_compare <origem> <destino>   (0 igual, 1 diferente, 2 ilegível)
+#   content_matches <origem> <destino>   (verdadeiro só se igual)
 #   print_summary
 #   log_info / log_ok / log_warn / log_error <mensagem>
 #
@@ -272,18 +274,29 @@ prune_orphans() {
 # repo, avisa antes que link_item o mova para backup (REV-011): é o sinal
 # de que o link foi substituído (ex.: `sed -i`) e editado fora do repo.
 # Conteúdo idêntico (caso normal da primeira migração) não gera aviso.
-# Verdadeiro se o conteúdo de <destino> é igual ao de <origem> (arquivo com
-# arquivo, diretório com diretório). *~ (backups de editor) não são
-# versionados (.gitignore): ignorados. Tipos diferentes não casam.
-content_matches() {
-    local src="$1" dest="$2"
+# content_compare <origem> <destino>
+# Compara o conteúdo (arquivo com arquivo, diretório com diretório). *~
+# (backups de editor) não são versionados (.gitignore): ignorados. Retorna:
+#   0 igual; 1 diferente (inclui tipos diferentes ou destino inexistente);
+#   2 não foi possível ler (status 2 do diff/cmp: permissão ou E/S, REV-030).
+content_compare() {
+    local src="$1" dest="$2" rc=0
     if [[ -d "${dest}" && -d "${src}" ]]; then
-        diff -rq -x '*~' -- "${src}" "${dest}" >/dev/null 2>&1
+        diff -rq -x '*~' -- "${src}" "${dest}" >/dev/null 2>&1 || rc=$?
     elif [[ -f "${dest}" && -f "${src}" ]]; then
-        cmp -s -- "${src}" "${dest}"
+        cmp -s -- "${src}" "${dest}" 2>/dev/null || rc=$?
     else
         return 1
     fi
+    [[ "${rc}" -le 2 ]] || rc=2
+    return "${rc}"
+}
+
+# Verdadeiro só se o conteúdo é igual (ilegível conta como "não igual").
+content_matches() {
+    local rc=0
+    content_compare "$1" "$2" || rc=$?
+    [[ "${rc}" -eq 0 ]]
 }
 
 warn_if_diverged() {
@@ -298,11 +311,24 @@ warn_if_diverged() {
 # warn_if_not_writable <destino>
 # Para o dry-run (REV-010): avisa se a execução real falharia por falta de
 # permissão no diretório do destino (ou no primeiro ancestral existente).
-warn_if_not_writable() {
+# _nearest_existing_dir <caminho>: o primeiro ancestral de <caminho> que
+# existe (um link quebrado conta como existente: o instalador não passa por ele).
+_nearest_existing_dir() {
     local dir
     dir="$(dirname -- "$(_normalize "$1")")"
-    while [[ ! -e "${dir}" ]]; do dir="$(dirname -- "${dir}")"; done
-    if [[ ! -w "${dir}" ]]; then
+    while [[ ! -e "${dir}" && ! -L "${dir}" ]]; do dir="$(dirname -- "${dir}")"; done
+    printf '%s\n' "${dir}"
+}
+
+# _dir_is_writable <dir>: dá para criar e renomear entradas (precisa de w e de x).
+_dir_is_writable() {
+    [[ -d "$1" && -w "$1" && -x "$1" ]]
+}
+
+warn_if_not_writable() {
+    local dir
+    dir="$(_nearest_existing_dir "$1")"
+    if ! _dir_is_writable "${dir}"; then
         log_warn "sem permissão de escrita em ${dir}: a execução real falharia para $1"
         COUNT_ERRORS=$((COUNT_ERRORS + 1))
     fi
@@ -336,6 +362,11 @@ print_summary() {
 # ----------------------------------------------------------------------
 
 # Registra o estado de um destino: conta e mostra uma linha.
+# _check_erro <mensagem>: conta um ERRO do --check e o reporta no stderr.
+_check_erro() {
+    CHECK_COUNT[ERRO]=$((CHECK_COUNT[ERRO] + 1))
+    _fail "$*"
+}
 _check_report() { # <estado> <destino> [dica]
     CHECK_COUNT["$1"]=$((CHECK_COUNT["$1"] + 1))
     # Tudo no stdout: num diagnóstico os problemas são a saída principal e
@@ -375,33 +406,44 @@ check_item() {
         return 1
     fi
 
+    local state hint
     if [[ -L "${dest}" ]]; then
         target="$(readlink -- "${dest}")"
         if [[ "${target}" == "${src}" ]]; then
-            _check_report OK "${dest}"
+            state=OK
         elif [[ ! -e "${dest}" ]]; then
-            _check_report QUEBRADO "${dest}" "link para ${target}, que não existe; rode ./install.sh"
+            state=QUEBRADO; hint="link para ${target}, que não existe; rode ./install.sh"
         else
-            _check_report LINK_OUTRO "${dest}" "aponta para ${target}; rode ./install.sh (o link vai para o backup)"
+            state=LINK_OUTRO; hint="aponta para ${target}; rode ./install.sh (o link vai para o backup)"
         fi
     elif [[ -e "${dest}" ]]; then
-        if content_matches "${src}" "${dest}"; then
-            _check_report ARQUIVO_IGUAL "${dest}" "não é link, mas igual ao repo; rode ./install.sh (sem perda)"
-        else
-            _check_report ARQUIVO_DIFERENTE "${dest}" "não é link e difere do repo; copie as mudanças para o repo (diff -r ${src} ${dest}) e rode ./install.sh"
-        fi
+        local cmp_rc=0
+        content_compare "${src}" "${dest}" || cmp_rc=$?
+        case "${cmp_rc}" in
+            0) state=ARQUIVO_IGUAL; hint="não é link, mas igual ao repo; rode ./install.sh (sem perda)" ;;
+            1) state=ARQUIVO_DIFERENTE; hint="não é link e difere do repo; copie as mudanças para o repo (diff -r ${src} ${dest}) e rode ./install.sh" ;;
+            *) # REV-030: ilegível não é "diferente"
+               _check_erro "não foi possível ler ${dest} (permissão negada ou erro de E/S); não dá para compará-lo com o repo"
+               return 1 ;;
+        esac
     else
-        # Ausente, mas só é criável se o primeiro ancestral existente for um
-        # diretório; senão o instalador falharia (REV-029).
-        ancestor="$(dirname -- "${dest}")"
-        while [[ ! -e "${ancestor}" && ! -L "${ancestor}" ]]; do ancestor="$(dirname -- "${ancestor}")"; done
+        state=AUSENTE; hint="rode ./install.sh"
+    fi
+
+    # Todo estado que manda rodar o install.sh só é verdade se o instalador
+    # conseguir criar/trocar o link: o primeiro ancestral existente precisa
+    # ser um diretório gravável (REV-029, REV-032).
+    if [[ "${state}" != OK ]]; then
+        ancestor="$(_nearest_existing_dir "${dest}")"
         if [[ ! -d "${ancestor}" ]]; then
-            CHECK_COUNT[ERRO]=$((CHECK_COUNT[ERRO] + 1))
-            _fail "${dest} não pode ser criado: ${ancestor} não é um diretório"
+            _check_erro "${dest} não pode ser criado: ${ancestor} não é um diretório"
+            return 1
+        elif ! _dir_is_writable "${ancestor}"; then
+            _check_erro "sem permissão de escrita em ${ancestor}: o ./install.sh falharia para ${dest}"
             return 1
         fi
-        _check_report AUSENTE "${dest}" "rode ./install.sh"
     fi
+    _check_report "${state}" "${dest}" "${hint:-}"
     return 0
 }
 

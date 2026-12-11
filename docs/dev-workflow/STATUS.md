@@ -2,7 +2,7 @@
 
 - **Planejamento:** `APPROVED` (aprovado pelo usuário em 2026-12-11)
 - **Atualizado em:** 2026-12-11
-- **Etapa atual:** STEP-010 — `APPROVED` (RVW-016). Todas as etapas (001–010) aprovadas. **Emenda 4 (STEP-011) aprovada pelo usuário.**
+- **Etapa atual:** STEP-010 — `APPROVED` (RVW-016). Todas as etapas (001–010) aprovadas. **STEP-011 (Emenda 4) — `APPROVED` (RVW-017).** Todas as etapas (001–011) aprovadas.
 
 ## Etapas previstas
 
@@ -18,7 +18,7 @@
 | STEP-008 | Testes automatizados e lint | APPROVED | 002 (evolui junto) |
 | STEP-009 | README e migração desta máquina | APPROVED | 006, 007, 008 |
 | STEP-010 | `install.sh --check` (diagnóstico somente leitura) | APPROVED | 006, 008 |
-| STEP-011 | `--check`: destino ilegível e pai sem escrita (REV-030, REV-032) | PENDING *(Emenda 4 aprovada)* | 010 |
+| STEP-011 | `--check`: destino ilegível e pai sem escrita (REV-030, REV-032) | APPROVED | 010 |
 
 ## STEP-001 — registro de execução
 
@@ -167,15 +167,31 @@ Nenhum. Pendências não bloqueantes:
 - **Histórico reescrito** (autorizado pelo usuário): linha de coautoria removida de 5 commits, árvores idênticas; tag `v0.1.0` recriada em `af930ce`; `force push` feito (`origin/master` == `6e8ce19`). Tabela de hashes antigos e novos na seção 9 do `RELEASE.md`. Os hashes citados mais acima neste arquivo (por exemplo `6d9521d`, agora `3b5017c`) são os anteriores.
 - **Validação:** clone limpo de `6e8ce19`: `tests/run.sh` rc 0 (98 testes), container Ubuntu 24.04 com 0 falhas.
 
+## STEP-011 — registro de execução
+
+- **Arquivos modificados:** `lib/common.sh`, `tests/helpers.sh`, `tests/test_common.sh`, `tests/test_install.sh`, `README.md`, `docs/dev-workflow/REVIEW.md`, `docs/dev-workflow/STATUS.md`. Nenhum arquivo novo; nenhum teste existente editado.
+- **Testes:** `tests/run.sh` rc 0 (104 testes + shellcheck); `--check` no HOME real: 29 OK, rc 0, sem escrita; 10/11 mutações detectadas (a restante é mutante equivalente); container sem falhas (os testes de permissão são pulados como root).
+- **Critérios 1..6:** PASS (evidências no `REVIEW.md`).
+- **Revisão:** RVW-017 — APPROVED. REV-033 (LOW): `skip_if_root` faz os testes de permissão de `test_common` contarem como PASS como root; REV-034 (INFO): falsos-OK vizinhos (destino-diretório `555`, backup sem escrita, duas mensagens).
+- **Correção do REV-033:** `skip_if_root` passa a usar `skip`; como root, 5 testes viram `SKIP` (antes PASS vazio). Sem revisão independente (helper de teste).
+- **Commit:** não realizado.
+
 ## Emenda 4 — STEP-011 (planejamento, 2026-12-11)
 
-- **Estado:** `APPROVED` pelo usuário em 2026-12-11. Nada implementado ainda.
+- **Estado:** Emenda `APPROVED` pelo usuário em 2026-12-11; STEP-011 `APPROVED` na RVW-017.
 - **Escopo:** REQ-019, STEP-011, TEST-023 a TEST-025, RISK-008; trata REV-030 e REV-032. Entrega sugerida: `v0.2.1`.
 - **Decisão confirmada:** estender o REV-032 a todos os estados que recomendam `./install.sh` (não só `AUSENTE`).
 
+## Release v0.2.1 — preparação (2026-12-11)
+
+- **Estado:** `READY` (não autorizada). Detalhes em `RELEASE.md`; changelog em `CHANGELOG.md` (`0.2.1`, proposta).
+- **Escopo:** STEP-011 (REV-030, REV-032) e REV-033. Fora: REV-034 (INFO).
+- **Validação:** `tests/run.sh` rc 0 (104 testes); cópia limpa sem `.git`; container Ubuntu 24.04 sem falhas; `--check` no HOME real 29 `OK`.
+- **Ressalva:** o commit de referência ainda não existe (STEP-011 e esta preparação sem commit).
+
 ## Próxima ação recomendada
 
-0. `/dev-code STEP-011` (Emenda 4 aprovada).
+0. Quando o usuário pedir: commit do STEP-011 e da preparação, tag `v0.2.1` e push. Depois do commit, preencher o commit de referência no `RELEASE.md`.
 1. Release v0.2.0 concluída. Este registro de `DEPLOYED` só entra no repositório num próximo commit, quando o usuário pedir.
 2. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
 3. Opcional: REV-030 e REV-032 (INFO) numa próxima etapa.
