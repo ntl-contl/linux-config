@@ -107,5 +107,9 @@ if [[ $- == *i* ]]; then
     PS1='\[\033[0;32m\]\u@\h\[\033[0m\]:\[\033[0;34m\]\w\[\033[0;33m\]$(parse_git_branch)\[\033[0m\]\$ '
 fi
 
+# MySQL: permite o plugin de autenticação em texto claro no cliente
+# (movido do ~/.profile; vale só para shells interativos do bash)
+export LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN=1
+
 # Claude Code - conta alternativa
 alias claude-alt='CLAUDE_CONFIG_DIR="$HOME/.claude-terminal" claude'

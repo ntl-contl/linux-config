@@ -125,7 +125,7 @@
 
 Nenhum. Pendências não bloqueantes:
 
-- P-1: mover `LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN` do `.profile` para o `devenv`? Sem resposta; STEP-003 manteve o escopo (não movido). Pode ser aplicado depois.
+- P-1: mover `LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN` do `.profile` para o `devenv`? Sem resposta; STEP-003 manteve o escopo (não movido). Pode ser aplicado depois. → **RESOLVIDA (pós-STEP-009, a pedido do usuário):** `export LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN=1` movido para `bash/devenv` e removido do `~/.profile` (cópia em `~/.dotfiles-backup/profile-20261211-144243/`). Efeito: a variável vale só em shells interativos do bash, não em sessões gráficas/login não interativo. `tests/run.sh` rc 0. Alteração ainda não commitada.
 - O-1 (STEP-003): sem TPM (antes do STEP-007), o `run` do TPM no `tmux.conf` falha (127) e o tmux mostra uma mensagem ao iniciar. Preexistente; melhoria opcional com `if-shell`. → **Resolvido no STEP-007** para quem usa `--packages`; sem ele, comportamento idêntico ao da config original.
 - P-2: skills `dev-*` locais como fonte de verdade — assumido "sim" (sem objeção do usuário).
 - P-3: **resolvida no STEP-005** (ADR-007): link preservado pelo CLI. Pendente apenas a confirmação pelo `/config` interativo na migração (STEP-009).
