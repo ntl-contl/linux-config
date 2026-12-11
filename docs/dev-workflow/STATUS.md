@@ -2,7 +2,7 @@
 
 - **Planejamento:** `APPROVED` (aprovado pelo usuário em 2026-12-11)
 - **Atualizado em:** 2026-12-11
-- **Etapa atual:** STEP-010 — `APPROVED` (RVW-016). Todas as etapas (001–010) aprovadas
+- **Etapa atual:** STEP-010 — `APPROVED` (RVW-016). Todas as etapas (001–010) aprovadas. **Emenda 4 (STEP-011) aprovada pelo usuário.**
 
 ## Etapas previstas
 
@@ -18,6 +18,7 @@
 | STEP-008 | Testes automatizados e lint | APPROVED | 002 (evolui junto) |
 | STEP-009 | README e migração desta máquina | APPROVED | 006, 007, 008 |
 | STEP-010 | `install.sh --check` (diagnóstico somente leitura) | APPROVED | 006, 008 |
+| STEP-011 | `--check`: destino ilegível e pai sem escrita (REV-030, REV-032) | PENDING *(Emenda 4 aprovada)* | 010 |
 
 ## STEP-001 — registro de execução
 
@@ -166,8 +167,15 @@ Nenhum. Pendências não bloqueantes:
 - **Histórico reescrito** (autorizado pelo usuário): linha de coautoria removida de 5 commits, árvores idênticas; tag `v0.1.0` recriada em `af930ce`; `force push` feito (`origin/master` == `6e8ce19`). Tabela de hashes antigos e novos na seção 9 do `RELEASE.md`. Os hashes citados mais acima neste arquivo (por exemplo `6d9521d`, agora `3b5017c`) são os anteriores.
 - **Validação:** clone limpo de `6e8ce19`: `tests/run.sh` rc 0 (98 testes), container Ubuntu 24.04 com 0 falhas.
 
+## Emenda 4 — STEP-011 (planejamento, 2026-12-11)
+
+- **Estado:** `APPROVED` pelo usuário em 2026-12-11. Nada implementado ainda.
+- **Escopo:** REQ-019, STEP-011, TEST-023 a TEST-025, RISK-008; trata REV-030 e REV-032. Entrega sugerida: `v0.2.1`.
+- **Decisão confirmada:** estender o REV-032 a todos os estados que recomendam `./install.sh` (não só `AUSENTE`).
+
 ## Próxima ação recomendada
 
+0. `/dev-code STEP-011` (Emenda 4 aprovada).
 1. Release v0.2.0 concluída. Este registro de `DEPLOYED` só entra no repositório num próximo commit, quando o usuário pedir.
 2. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
 3. Opcional: REV-030 e REV-032 (INFO) numa próxima etapa.

@@ -1,6 +1,6 @@
 # ROADMAP — linux-config
 
-- **Status:** `APPROVED` (aprovado pelo usuário em 2026-12-11) para STEP-001 a STEP-009. **STEP-010 e REQ-018 (Emenda 2): `APPROVED` pelo usuário em 2026-12-11**. **Emenda 3 (RISK-001b): confirmada pelo usuário em 2026-12-11**.
+- **Status:** `APPROVED` (aprovado pelo usuário em 2026-12-11) para STEP-001 a STEP-009. **STEP-010 e REQ-018 (Emenda 2): `APPROVED` pelo usuário em 2026-12-11**. **Emenda 3 (RISK-001b): confirmada pelo usuário em 2026-12-11**. **Emenda 4 (STEP-011, REQ-019, TEST-023 a 025, RISK-008): `APPROVED` pelo usuário em 2026-12-11**.
 - **Data:** 2026-12-11
 - **Repositório:** `git@github.com:ntl-contl/linux-config.git` (privado)
 - **Branch base:** `master`
@@ -73,6 +73,7 @@ Editar um arquivo no `$HOME` passa a ser editar o repositório (symlink), bastan
 | REQ-016 | O instalador nunca apaga dados: só move para backup. |
 | REQ-017 | O repositório funciona clonado em qualquer caminho (links resolvidos a partir do diretório do script). |
 | REQ-018 | *(Emenda 2, aprovada)* `install.sh --check` diagnostica, **sem alterar nada**, quais destinos não estão no estado esperado (ausente, link para outro lugar, arquivo comum igual ou diferente do repo, link quebrado, item novo do repo sem link) e sai com código ≠ 0 se houver algum. |
+| REQ-019 | *(Emenda 4, aprovada)* O `--check` não classifica como "difere do repo" um destino que não consegue ler (reporta `ERRO` de leitura) e não indica `./install.sh` quando o instalador falharia por falta de permissão de escrita no diretório onde o link seria criado ou trocado (reporta `ERRO`). Trata REV-030 e REV-032. |
 
 ## 7. Suposições e pendências
 
@@ -319,6 +320,28 @@ Estados de implementação iniciais: todas `PENDING`.
 - **Riscos:** RISK-007 (novo); reduz a exposição ao RISK-001b.
 - **Resultado:** o usuário descobre divergência de links em segundos, sem arriscar o HOME.
 
+### STEP-011 — `--check`: destino ilegível e diretório sem permissão de escrita *(Emenda 4, aprovada)*
+
+- **Objetivo:** eliminar os dois falsos-OK conhecidos do `--check` (REV-030 e REV-032, INFO da RVW-016): hoje ele pode dizer `ARQUIVO_DIFERENTE` para um destino que apenas não consegue ler, e `AUSENTE`/`LINK_OUTRO`/`ARQUIVO_*` ("rode `./install.sh`") onde o instalador falharia por falta de permissão de escrita.
+- **Descrição técnica:**
+  - **REV-030, comparação em três resultados.** Novo helper `content_compare <origem> <destino>` em `lib/common.sh`, com o mesmo critério do `content_matches` (diretório: `diff -rq -x '*~'`; arquivo: `cmp -s`), devolvendo `0` igual, `1` diferente (inclui tipos diferentes) e `2` erro de leitura (status 2 de `diff`/`cmp`). `content_matches` passa a ser `content_compare` com `rc == 0`, então `warn_if_diverged` e `prune_orphans` não mudam de comportamento. Em `check_item`, `rc 2` → `ERRO` ("não foi possível ler <destino>: permissão negada ou erro de E/S"), sem a dica de `diff`/cópia.
+  - **REV-032, diretório de escrita.** Novo helper `_nearest_existing_dir <caminho>` (primeiro ancestral existente, hoje duplicado em `warn_if_not_writable` e no ramo `AUSENTE` do `check_item`) e `_dir_is_writable <dir>` (`-d`, `-w` e `-x`: sem `x` não se cria nem se renomeia nada no diretório). `warn_if_not_writable` (dry-run) e `check_item` passam a usá-los. Em `check_item`, **todo estado que recomenda `./install.sh`** (`AUSENTE`, `LINK_OUTRO`, `QUEBRADO`, `ARQUIVO_IGUAL`, `ARQUIVO_DIFERENTE`) verifica o diretório pai efetivo do destino; se não for gravável → `ERRO` ("sem permissão de escrita em <dir>: o `./install.sh` falharia para <destino>"). `OK` não é afetado (nada a fazer).
+  - Somente leitura mantida: as verificações são testes (`-w`, `-x`, `-r`) e a leitura que o `diff`/`cmp` já faziam; nenhuma escrita nova.
+  - README: a linha do estado `ERRO` passa a citar "destino ilegível ou diretório sem permissão de escrita".
+- **Arquivos:** `lib/common.sh` (`content_compare`, `_nearest_existing_dir`, `_dir_is_writable`, `check_item`, `warn_if_not_writable`), `tests/test_common.sh`, `tests/test_install.sh`, `README.md`.
+- **Dependências:** STEP-010 (aprovado).
+- **Requisitos:** REQ-019 (reforça REQ-018 e REQ-017; trata REV-030 e REV-032).
+- **Critérios de aceitação:**
+  1. `content_compare` devolve 0, 1 e 2 conforme o caso (iguais, diferentes, tipos diferentes, diretório ou arquivo ilegível); `content_matches` mantém o contrato anterior (0 só se igual).
+  2. Destino ilegível (diretório com `chmod 000` ou arquivo sem leitura) → `ERRO` de leitura, rc 1, **sem** sugerir copiar para o repo; um destino legível e diferente continua `ARQUIVO_DIFERENTE`.
+  3. Diretório pai sem permissão de escrita (ou sem `x`) → `ERRO` para cada estado que recomendaria `./install.sh`; o `./install.sh` real, no mesmo estado, também falha (consistência verificada no teste). Com o pai gravável, os estados continuam como antes.
+  4. `--dry-run` continua avisando falta de permissão e agora cobre também o caso sem `x`.
+  5. Não-regressão: `--check` continua somente leitura (TEST-021 inalterado e passando); `install.sh` e `warn_if_diverged` com o mesmo comportamento (testes REV-011, REV-013 e REV-029 passam sem edição).
+  6. `tests/run.sh` retorna 0 e `./install.sh --check` no HOME real continua rc 0 com 29 `OK`.
+- **Testes:** TEST-023 a TEST-025.
+- **Riscos:** RISK-008 (novo): testes que usam `chmod` num HOME de teste. Ver a tabela de riscos.
+- **Resultado:** o `--check` deixa de apontar `./install.sh` quando ele falharia e deixa de chamar de "diferente" o que não leu.
+
 ### Matriz de rastreabilidade
 
 | Requisito | Etapas | Testes |
@@ -341,6 +364,7 @@ Estados de implementação iniciais: todas `PENDING`.
 | REQ-016 | 002 | TEST-002 |
 | REQ-017 | 002, 006 | TEST-013 |
 | REQ-018 | 010 | TEST-019, 020, 021, 022 |
+| REQ-019 | 011 | TEST-023, 024, 025 |
 
 ## 12. Estratégia de testes
 
@@ -370,6 +394,9 @@ Testes automatizados em bash puro (`tests/run.sh`), sempre com `HOME` temporári
 | TEST-020 | Integração | `--check` por estado (`AUSENTE`, `LINK_OUTRO`, `QUEBRADO`, `ARQUIVO_IGUAL`, `ARQUIVO_DIFERENTE`, órfão, `ERRO`) | rc 1; cada caso aparece com o estado e o caminho corretos; `*~` ignorados na comparação; arquivo editado com `sed -i` é `ARQUIVO_DIFERENTE` |
 | TEST-021 | Segurança | `--check` somente leitura | Snapshot do HOME idêntico antes/depois; `~/.dotfiles-backup/` inexistente; nenhuma chamada a `mv`, `ln`, `rm`, `mkdir` (verificável com stubs no PATH) |
 | TEST-022 | Funcional | Argumentos do `--check` | `--only` restringe; `--check --uninstall` e `--check --packages` → rc 2; `--dry-run` aceito; `sh install.sh --check` mostra a guarda do bash |
+| TEST-023 | Unitário | `content_compare` e `check_item` com destino ilegível | rc 0/1/2 conforme o caso; ilegível → `ERRO` de leitura (sem dica de `diff`), contado em `ERRO`/`COUNT_ERRORS`; legível e diferente segue `ARQUIVO_DIFERENTE`; `content_matches` inalterado. Em root (que ignora permissões) o teste é pulado (rc 77) com a razão |
+| TEST-024 | Unitário e integração | Diretório pai sem escrita/`x` (`chmod 500` e `chmod 600`) | Para cada estado que recomenda `./install.sh`: `ERRO`, rc 1, mensagem com o diretório; com o pai gravável, o estado original; o `./install.sh` real falha no mesmo estado (consistência); `--dry-run` avisa. Pulado em root |
+| TEST-025 | Segurança e regressão | Isolamento dos `chmod` e somente leitura | Os testes só aplicam `chmod` em diretórios **reais** (não links) dentro do HOME temporário, com checagem `! -L` e `realpath` dentro do `${HOME}`, e restauram a permissão por `trap` (a limpeza não falha); `claude/` e `tmux/` do repo com permissões e hashes idênticos antes/depois; TEST-021 e as suítes existentes passam sem edição |
 
 ## 13. Riscos e mitigação
 
@@ -383,6 +410,7 @@ Testes automatizados em bash puro (`tests/run.sh`), sempre com `HOME` temporári
 | RISK-005 | Pacote ausente no repositório apt da distro-alvo (ex.: `zoxide` em versões antigas) | INFRASTRUCTURE | 2 | 2 | 4 | LOW | Mitigar: instalar pacote a pacote e reportar falhas sem abortar o resto. |
 | RISK-006 | Edição feita num perfil afeta o outro (fonte única) | OPERATIONAL | 2 | 1 | 2 | LOW | Aceito por decisão (ADR-003); `settings.json` continua separado. |
 | RISK-007 | *(Emenda 2)* `--check` classifica errado (falso OK esconde divergência; falso alarme gera ruído) ou, por defeito, altera o HOME | OPERATIONAL | 2 | 3 | 6 | MEDIUM | Reutilizar o critério de comparação já testado (`warn_if_diverged`); TEST-020 cobre cada estado e TEST-021 prova a ausência de escrita; mutações no critério de comparação na revisão. |
+| RISK-008 | *(Emenda 4)* Testes com `chmod` atingem o repositório real (um `chmod` segue links; ocorreu na revisão do STEP-010, RVW-015) ou deixam diretórios sem permissão que quebram a limpeza do TMPDIR | OPERATIONAL | 2 | 3 | 6 | MEDIUM | TEST-025: `chmod` só em diretório real do HOME de teste, com guarda `! -L` e `realpath` dentro de `${HOME}`; `trap` restaura a permissão; mutação que troca o alvo por link para o repo deve falhar; conferência de permissões e hashes de `claude/` e `tmux/` ao fim. |
 
 ### Emenda 1 — Reclassificação do RISK-001 (2026-12-11, a pedido do usuário)
 
@@ -421,6 +449,20 @@ Justificativa dos valores:
 - **Efeito colateral do que não muda:** o RISK-001a só cai para P=1 depois do `/config` interativo (pendência manual do usuário).
 
 Não proposto: automatizar a verificação (hook, cron ou alerta no shell). Seria expansão de escopo e só se justifica se o risco se materializar.
+
+### Emenda 4 — STEP-011: REV-030 e REV-032 (2026-12-11, **aprovada pelo usuário**)
+
+Estado do roadmap: continua `APPROVED` para STEP-001 a 010. Aprovada pelo usuário em 2026-12-11, com as decisões abaixo confirmadas (inclusive o REV-032 estendido a todos os estados). Liberada para `/dev-code STEP-011`. Acrescenta REQ-019, STEP-011, TEST-023 a TEST-025 e RISK-008. Não altera nada já aprovado e publicado (`v0.2.0`). Versão sugerida para a entrega: `v0.2.1` (PATCH: correção de falsos-OK, sem funcionalidade nova).
+
+Decisões deste planejamento (confirmadas na aprovação):
+
+- **REV-032 estendido a todos os estados que recomendam `./install.sh`**, não só ao `AUSENTE` relatado: a causa é a mesma (instalador falharia) e tratar só um estado deixaria `LINK_OUTRO` e `ARQUIVO_*` com o mesmo falso-OK. Custo: poucas linhas, mesmo helper.
+- **Resultado `ERRO`, não um novo estado**, como no REV-029: mantém a tabela de estados e o resumo; perde-se a informação do estado original (por exemplo `ARQUIVO_DIFERENTE`), que volta a aparecer ao corrigir a permissão.
+- **Não coberto (limitação documentada):** sistema de arquivos somente leitura, atributo imutável (`chattr +i`) e ACLs; `-w` e `-x` refletem as permissões clássicas. Em root, as permissões não se aplicam e os testes de `chmod` são pulados.
+- **Sem ADR nova:** ajustes dentro da ADR-011, sem mudança arquitetural; o contrato dos módulos não muda.
+- **Alternativa descartada:** manter REV-030 e REV-032 como INFO. É a opção de custo zero; o ganho é pequeno (casos raros) e já está documentado no `RELEASE.md`. A escolha de tratar é do usuário.
+
+Esforço estimado: uma etapa pequena (um helper de comparação, dois de permissão, ajuste do `check_item` e três grupos de testes).
 
 ## 14. Critérios gerais de conclusão
 
