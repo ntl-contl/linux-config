@@ -1,6 +1,6 @@
 # RELEASE — linux-config v0.2.0
 
-- **Estado:** `READY` (tecnicamente preparada). **Não autorizada**: commit, tag e push dependem do usuário.
+- **Estado:** `DEPLOYED` (publicada em 2026-12-11). Autorizada pelo usuário (commit, tag e push), executada e confirmada no remoto: `origin/master` e a tag `v0.2.0` (anotada) apontam para `722fe7b`; a `v0.1.0` segue em `af930ce`.
 - **Data da preparação:** 2026-12-11
 - A release anterior (v0.1.0) está preservada no fim deste arquivo.
 
@@ -89,7 +89,7 @@ Não se aplica a serviços. Sinal de problema: `./install.sh --check` com rc 1 o
 
 ## 12. Parecer
 
-**READY.** Código, revisões e testes estão consistentes com o commit `6e8ce19`, sem bloqueios. `READY` não é autorização: o commit desta preparação, a tag `v0.2.0` e o push dependem do usuário.
+**READY** na preparação (código, revisões e testes consistentes com `6e8ce19`, sem bloqueios), depois **AUTHORIZED** pelo usuário e **DEPLOYED**: commit `722fe7b` (preparação) e tag `v0.2.0` enviados ao `origin`, confirmados por `git ls-remote`. Não há ambiente produtivo; "publicada" significa disponível para `git clone`/`git pull`.
 
 ---
 

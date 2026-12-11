@@ -162,12 +162,12 @@ Nenhum. Pendências não bloqueantes:
 
 ## Release v0.2.0 — preparação (2026-12-11)
 
-- **Estado:** `READY` (não autorizada). Detalhes em `RELEASE.md`; changelog em `CHANGELOG.md`.
+- **Estado:** `DEPLOYED` (publicada). Autorizada pelo usuário; commit `722fe7b` e tag `v0.2.0` enviados e confirmados no remoto. Detalhes em `RELEASE.md`; changelog em `CHANGELOG.md`.
 - **Histórico reescrito** (autorizado pelo usuário): linha de coautoria removida de 5 commits, árvores idênticas; tag `v0.1.0` recriada em `af930ce`; `force push` feito (`origin/master` == `6e8ce19`). Tabela de hashes antigos e novos na seção 9 do `RELEASE.md`. Os hashes citados mais acima neste arquivo (por exemplo `6d9521d`, agora `3b5017c`) são os anteriores.
 - **Validação:** clone limpo de `6e8ce19`: `tests/run.sh` rc 0 (98 testes), container Ubuntu 24.04 com 0 falhas.
 
 ## Próxima ação recomendada
 
-1. Quando o usuário pedir: commit da preparação (CHANGELOG, RELEASE, STATUS), tag `v0.2.0` e push.
+1. Release v0.2.0 concluída. Este registro de `DEPLOYED` só entra no repositório num próximo commit, quando o usuário pedir.
 2. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
 3. Opcional: REV-030 e REV-032 (INFO) numa próxima etapa.
