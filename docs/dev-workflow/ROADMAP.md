@@ -1,6 +1,6 @@
 # ROADMAP — linux-config
 
-- **Status:** `APPROVED` (aprovado pelo usuário em 2026-12-11) para STEP-001 a STEP-009. **STEP-010 e REQ-018 (Emenda 2): `APPROVED` pelo usuário em 2026-12-11**.
+- **Status:** `APPROVED` (aprovado pelo usuário em 2026-12-11) para STEP-001 a STEP-009. **STEP-010 e REQ-018 (Emenda 2): `APPROVED` pelo usuário em 2026-12-11**. **Emenda 3 (RISK-001b): confirmada pelo usuário em 2026-12-11**.
 - **Data:** 2026-12-11
 - **Repositório:** `git@github.com:ntl-contl/linux-config.git` (privado)
 - **Branch base:** `master`
@@ -376,7 +376,7 @@ Testes automatizados em bash puro (`tests/run.sh`), sempre com `HOME` temporári
 | ID | Risco | Cat. | P | I | Pont. | Nível | Tratamento |
 |---|---|---|---|---|---|---|---|
 | RISK-001a | Claude Code substitui o `settings.json` linkado por arquivo comum ao gravar (escrita atômica via rename), desfazendo o link e divergindo do repo *(parte do RISK-001 original; ver Emenda 1)* | COMPATIBILITY | 2 | 2 | 4 | LOW | Mitigar: link por item; TEST-016 roda a cada `tests/run.sh` e detecta a quebra (ADR-007). Contingência (não aplicada): modo cópia + `--pull-settings`. Passa a P=1 (2, LOW) quando o `/config` interativo for confirmado. |
-| RISK-001b | Ferramentas externas (`sed -i`, editores com salvamento atômico) substituem **outros arquivos linkados** (`tmux.conf`, `bashrc`, `devenv`, `CLAUDE.md`, skills e agents) por arquivos comuns; o HOME diverge do repo sem aviso até a próxima execução do `install.sh` *(ampliação do RISK-001; REV-011)* | OPERATIONAL | 3 | 2 | 6 | MEDIUM | Mitigar: aviso de destino que deixou de ser link no `install.sh` (STEP-006), README (STEP-009). A edição não se perde (vai para `~/.dotfiles-backup/`). Risco residual: a detecção só ocorre ao rodar o `install.sh`. Opção avaliada e **não incluída**: `install.sh --check` (STEP-010), a decidir pelo usuário. |
+| RISK-001b | Ferramentas externas (`sed -i`, editores com salvamento atômico) substituem **outros arquivos linkados** (`tmux.conf`, `bashrc`, `devenv`, `CLAUDE.md`, skills e agents) por arquivos comuns; o HOME diverge do repo sem aviso até a próxima execução do `install.sh` *(ampliação do RISK-001; REV-011)* | OPERATIONAL | 2 *(Emenda 3; era 3)* | 2 | 4 *(era 6)* | LOW *(era MEDIUM)* | Mitigar: aviso de destino que deixou de ser link no `install.sh` (STEP-006), README (STEP-009) e `install.sh --check` (STEP-010, aprovado na RVW-016), que detecta sem alterar nada. A edição não se perde (vai para `~/.dotfiles-backup/`). Risco residual: a detecção continua dependendo de alguém rodar `--check` ou o `install.sh`. |
 | RISK-002 | Instalador sobrescreve/perde configuração existente | DATA | 2 | 4 | 8 | MEDIUM | Mitigar: só move para backup (REQ-016), `--dry-run`, testes em HOME temporário. Contingência: restaurar de `~/.dotfiles-backup/`. |
 | RISK-003 | Segredo ou estado de sessão commitado (repo é privado, mas o histórico é permanente) | SECURITY | 2 | 4 | 8 | MEDIUM | Evitar: lista explícita do que é versionado, `.gitignore`, TEST-012. Contingência: rotacionar credencial e reescrever histórico. |
 | RISK-004 | `.bashrc`/`.devenv` falham em máquina sem NVM/Go/emacs, ou com skel diferente | COMPATIBILITY | 2 | 2 | 4 | LOW | Aceitar/mitigar: trechos já condicionais; TEST-008 em HOME limpo. |
@@ -404,6 +404,23 @@ Justificativa dos valores:
 Proposta a pedido do usuário e aprovada por ele em 2026-12-11. Acrescenta REQ-018, STEP-010, TEST-019 a TEST-022 e RISK-007. Não altera STEP-001 a STEP-009 nem o que já foi aprovado e liberado (`v0.1.0`). Liberada para `/dev-code STEP-010`.
 
 Efeito esperado no RISK-001b: a detecção deixa de depender de rodar o instalador (a probabilidade de a divergência passar despercebida cai), mas a reclassificação formal só deve ser feita depois da revisão do STEP-010.
+
+### Emenda 3 — Reclassificação do RISK-001b (2026-12-11, **confirmada pelo usuário**)
+
+Estado do roadmap: continua `APPROVED`; só a tabela de riscos mudou. Não altera etapas, requisitos nem testes.
+
+| Antes | Depois | Evidência |
+|---|---|---|
+| RISK-001b: P=3, I=2, 6, MEDIUM | RISK-001b: **P=2**, I=2, **4, LOW** (vigente) | STEP-010 `APPROVED` (RVW-016). `--check` detecta cada estado divergente (TEST-020: arquivo igual, arquivo diferente, link para outro lugar, quebrado, órfão, ausente, ancestral inválido) sem escrever nada (TEST-021) e roda no HOME real (29 `OK`). TEST-017 em container limpo: 0 falhas. Somado ao aviso do `install.sh` (REV-011) e ao README, a divergência passa a ter 3 pontos de detecção |
+
+Justificativa dos valores:
+
+- **Probabilidade 3 → 2:** `sed -i` e editores atômicos continuam comuns (a causa não mudou), mas a chance de a divergência **passar despercebida** caiu, pois há um comando barato e seguro para checar. Não vai a 1: a verificação é manual (nada a roda sozinho) e há falsos-OK conhecidos e raros (REV-030, REV-032, INFO).
+- **Impacto 2 (mantido):** divergência de configuração sem perda de dados; o backup e o git preservam tudo.
+- **Resultado 4 = LOW**, igual ao RISK-001a. Pela política de riscos, LOW fica só monitorado, sem mitigação adicional.
+- **Efeito colateral do que não muda:** o RISK-001a só cai para P=1 depois do `/config` interativo (pendência manual do usuário).
+
+Não proposto: automatizar a verificação (hook, cron ou alerta no shell). Seria expansão de escopo e só se justifica se o risco se materializar.
 
 ## 14. Critérios gerais de conclusão
 

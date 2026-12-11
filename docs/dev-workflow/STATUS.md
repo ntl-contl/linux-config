@@ -163,6 +163,6 @@ Nenhum. Pendências não bloqueantes:
 ## Próxima ação recomendada
 
 1. Commit das mudanças do STEP-010 (código, testes, README, docs) quando o usuário pedir; depois, o push.
-2. `/dev-planning`: reclassificar o RISK-001b e preparar a próxima versão (CHANGELOG com `Unreleased`/`0.2.0`).
+2. Emenda 3 confirmada (RISK-001b: P 3→2, 6 MEDIUM → 4 LOW). Preparar a próxima versão com `/dev-release` (CHANGELOG com `0.2.0`).
 3. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
 4. Coautoria: decisão do usuário sobre reescrever os 5 commits publicados (exige `git push --force`).
