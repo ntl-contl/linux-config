@@ -160,9 +160,14 @@ Nenhum. Pendências não bloqueantes:
 - REV-004 (INFO): documentar exceções `!` do `.gitignore` em `claude/` (STEP-009) e avaliar teste no STEP-008. → teste feito no STEP-008; falta a documentação (STEP-009).
 - N-1: a varredura de segredos do TEST-012 precisa usar padrões de valor real (ex.: `sk-ant-[A-Za-z0-9_-]{20,}`), pois os padrões genéricos casam com a própria descrição do teste no ROADMAP. Aplicar no STEP-008. → **resolvido no STEP-008.**
 
+## Release v0.2.0 — preparação (2026-12-11)
+
+- **Estado:** `READY` (não autorizada). Detalhes em `RELEASE.md`; changelog em `CHANGELOG.md`.
+- **Histórico reescrito** (autorizado pelo usuário): linha de coautoria removida de 5 commits, árvores idênticas; tag `v0.1.0` recriada em `af930ce`; `force push` feito (`origin/master` == `6e8ce19`). Tabela de hashes antigos e novos na seção 9 do `RELEASE.md`. Os hashes citados mais acima neste arquivo (por exemplo `6d9521d`, agora `3b5017c`) são os anteriores.
+- **Validação:** clone limpo de `6e8ce19`: `tests/run.sh` rc 0 (98 testes), container Ubuntu 24.04 com 0 falhas.
+
 ## Próxima ação recomendada
 
-1. Commit das mudanças do STEP-010 (código, testes, README, docs) quando o usuário pedir; depois, o push.
-2. Emenda 3 confirmada (RISK-001b: P 3→2, 6 MEDIUM → 4 LOW). Preparar a próxima versão com `/dev-release` (CHANGELOG com `0.2.0`).
-3. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
-4. Coautoria: decisão do usuário sobre reescrever os 5 commits publicados (exige `git push --force`).
+1. Quando o usuário pedir: commit da preparação (CHANGELOG, RELEASE, STATUS), tag `v0.2.0` e push.
+2. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
+3. Opcional: REV-030 e REV-032 (INFO) numa próxima etapa.
