@@ -1,0 +1,17 @@
+# Pacotes apt instalados por `./install.sh --packages` (um por linha).
+# Linhas vazias e comentários (#) são ignorados. Ajuste à vontade.
+
+# tmux + plugins (o TPM é clonado com git)
+tmux
+git
+
+# shell (bash/devenv): busca e navegação
+fzf
+zoxide
+
+# utilitários
+curl
+
+# usados pelos testes do repositório (tests/)
+shellcheck
+python3

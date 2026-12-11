@@ -1,0 +1,12 @@
+{
+  "model": "sonnet",
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/anthropics/claude-plugins-official.git"
+      }
+    }
+  },
+  "theme": "dark-ansi"
+}

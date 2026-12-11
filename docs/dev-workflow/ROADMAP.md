@@ -1,0 +1,354 @@
+# ROADMAP — linux-config
+
+- **Status:** `APPROVED` (aprovado pelo usuário em 2026-12-11)
+- **Data:** 2026-12-11
+- **Repositório:** `git@github.com:ntl-contl/linux-config.git` (privado)
+- **Branch base:** `master`
+
+---
+
+## 1. Identificação do projeto
+
+`linux-config` é um repositório de dotfiles pessoais. Hoje contém apenas `README.md` (commit `5e710b4`). O objetivo é versionar as configurações usadas nesta máquina (Linux Mint 22.3, bash 5.2) e reproduzi-las em outras máquinas com um único comando.
+
+## 2. Contexto e objetivo
+
+**Problema:** as configurações estão espalhadas pelo `$HOME`, sem versionamento, e parte delas já está duplicada manualmente (skills e agents do Claude existem em cópias idênticas em `~/.claude` e `~/.claude-terminal`). Configurar uma máquina nova exige refazer tudo à mão.
+
+**Objetivo:** em uma máquina nova, `git clone` + `./install.sh` deve:
+
+1. Instalar os pacotes necessários (opcional, via flag).
+2. Criar symlinks do `$HOME` para os arquivos do repositório, com backup do que existir.
+3. Deixar tmux, bash e os dois perfis do Claude Code funcionando como nesta máquina.
+
+Editar um arquivo no `$HOME` passa a ser editar o repositório (symlink), bastando `git commit`.
+
+## 3. Escopo funcional
+
+| Módulo | Origem atual | Destino no repo |
+|---|---|---|
+| tmux | `~/.tmux.conf` | `tmux/tmux.conf` |
+| bash | `~/.bashrc`, `~/.devenv` | `bash/bashrc`, `bash/devenv` |
+| Claude — skills | `~/.claude{,-terminal}/skills/{dev-code,dev-debug,dev-docs,dev-planning,dev-release,dev-review,dev-security,shared}` | `claude/skills/<nome>/` |
+| Claude — agents | `~/.claude{,-terminal}/agents/*.md` | `claude/agents/*.md` |
+| Claude — CLAUDE.md | `~/.claude/CLAUDE.md` (vazio hoje) | `claude/CLAUDE.md` |
+| Claude — settings | `~/.claude/settings.json`, `~/.claude-terminal/settings.json` (diferentes) | `claude/profiles/default/settings.json`, `claude/profiles/terminal/settings.json` |
+| Pacotes | instalados manualmente | `packages/apt.txt` + `scripts/install-packages.sh` |
+| Plugins tmux | `~/.tmux/plugins/{tpm,tmux-wifi}` | não versionados; TPM clonado pelo bootstrap, plugins instalados pelo TPM |
+
+## 4. Fora de escopo
+
+- `.gitconfig`, Doom Emacs (`~/.config/doom`), VS Code, btop, `.profile` (decisão do usuário).
+- Arquivos gerenciados pelo próprio Claude Code: `.credentials.json`, `.claude.json`, `history.jsonl`, `projects/`, `sessions/`, `session-env/`, `file-history/`, `backups/`, `cache/`, `telemetry/`, `stats-cache.json`, `policy-limits*`, `remote-settings*`.
+- `skills/synced/` e `plugins/synced/` (sincronizados da conta claude.ai, incluindo o plugin `dev-workflow`), `skills/.trash/`, `plugins/marketplaces/`.
+- Memória por projeto do Claude (`projects/*/memory`).
+- Instalação de Node/NVM e do Claude Code (documentadas no README como passo manual — ver REQ-011).
+- Arquivos de backup do editor (`*~`).
+- Suporte a outras distros além de Debian/Ubuntu/Mint, macOS e zsh.
+
+## 5. Requisitos funcionais
+
+| ID | Requisito |
+|---|---|
+| REQ-001 | O repositório contém tmux, bash e Claude organizados por módulo (seção 3). |
+| REQ-002 | `install.sh` cria symlinks do `$HOME` para os arquivos do repositório. |
+| REQ-003 | Antes de substituir um arquivo/diretório existente que não seja o link correto, o instalador move-o para `~/.dotfiles-backup/<timestamp>/` preservando o caminho relativo. |
+| REQ-004 | O instalador é idempotente: rodar duas vezes não gera backups nem alterações novas. |
+| REQ-005 | `install.sh --dry-run` mostra o que seria feito sem alterar nada. |
+| REQ-006 | `install.sh --only <módulo>` (tmux, bash, claude) limita a execução a um módulo. |
+| REQ-007 | Skills e agents têm uma única fonte no repo, linkada em `~/.claude` **e** `~/.claude-terminal`, um link por skill/agent (não o diretório `skills/` inteiro). |
+| REQ-008 | Cada perfil do Claude tem seu próprio `settings.json` versionado. |
+| REQ-009 | `install.sh --packages` instala via apt os pacotes de `packages/apt.txt` e clona o TPM se ausente. |
+| REQ-010 | Após instalar, o usuário consegue instalar os plugins tmux com `prefix + I` (TPM) — ou o script os instala via `~/.tmux/plugins/tpm/bin/install_plugins`. |
+| REQ-011 | `README.md` documenta: pré-requisitos, instalação, flags, como adicionar um novo arquivo, passos manuais (NVM/Node, Claude Code, login), e como desfazer. |
+| REQ-012 | `uninstall.sh` (ou `install.sh --uninstall`) remove apenas os symlinks que apontam para o repo e informa onde estão os backups. |
+
+## 6. Requisitos não funcionais
+
+| ID | Requisito |
+|---|---|
+| REQ-013 | Somente bash + coreutils; sem dependências extras (stow, chezmoi, bats) para instalar. |
+| REQ-014 | Nenhum segredo ou estado de sessão entra no repositório (`.gitignore` + teste de varredura). |
+| REQ-015 | Scripts passam em `shellcheck` sem avisos e usam `set -euo pipefail`. |
+| REQ-016 | O instalador nunca apaga dados: só move para backup. |
+| REQ-017 | O repositório funciona clonado em qualquer caminho (links resolvidos a partir do diretório do script). |
+
+## 7. Suposições e pendências
+
+**Confirmadas pelo usuário**
+
+- Escopo: Claude, tmux, bash (`.bashrc` + `.devenv`), instalação de pacotes via apt.
+- Repositório privado: `IPAG_DB_USER` pode permanecer no `.devenv`.
+- Dois perfis do Claude com fonte única via symlink e `settings.json` separados.
+- Aplicação via symlinks com script próprio.
+
+**Suposições (registradas, não bloqueantes)**
+
+- S-1: máquinas-alvo são Debian/Ubuntu/Mint com apt e bash.
+- S-2: lista inicial de pacotes apt: `tmux git fzf zoxide curl shellcheck` (shellcheck usado pelos testes). Ajustável em `packages/apt.txt`.
+- S-3: Go (`/usr/local/go`), NVM e emacs referenciados no `.devenv`/`.bashrc` são opcionais; os trechos já são condicionais ou só alteram PATH, então não quebram em máquina sem eles.
+- S-4: `.bashrc` é versionado inteiro (é o skel do Mint + bloco "MANUAL IMPORT").
+
+**Pendências (não bloqueiam a aprovação)**
+
+- P-1: `~/.profile` contém `export LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN=1`, fora do escopo escolhido. Mover para `.devenv`? (sugestão: sim, no STEP-003, se o usuário concordar).
+- P-2: As skills `dev-*` locais coincidem com o plugin `dev-workflow` enviado à conta. Confirmar que a cópia local é a fonte de verdade (assumido: sim).
+- P-3: Comportamento do Claude Code ao gravar `settings.json` sobre symlink (ver RISK-001 / STEP-005).
+
+## 8. Análise da arquitetura atual
+
+- **Repositório:** vazio (só `README.md`), sem convenções a preservar.
+- **Claude Code:** instalado pelo instalador nativo (`~/.local/share/claude/versions/2.1.345`). Dois diretórios de configuração:
+  - `~/.claude` — padrão; `settings.json` com `model`, `theme`, `extraKnownMarketplaces` (claude-plugins-official).
+  - `~/.claude-terminal` — usado via `alias claude-alt='CLAUDE_CONFIG_DIR="$HOME/.claude-terminal" claude'` (`.devenv:111`); `settings.json` com `model`, `language`, `theme`, `autoCompactEnabled`, `workflowKeywordTriggerEnabled`.
+  - `skills/` e `agents/` são idênticos entre os dois (verificado com `diff -rq`; só diferem arquivos de `synced/`).
+  - `skills/` mistura conteúdo do usuário (`dev-*`, `shared`) com conteúdo gerenciado (`synced/`, `.trash/`) → linkar o diretório inteiro faria o Claude escrever estado de sincronização no repo. Daí links por item (REQ-007).
+  - Plugins: só o marketplace oficial é declarado; o plugin `dev-workflow` vem sincronizado da conta (não precisa de versionamento).
+- **tmux 3.4:** `~/.tmux.conf` (137 linhas), prefixo `C-a`, TPM + `gmoe/tmux-wifi`; `bind r` recarrega `~/.tmux.conf` (continua válido com symlink).
+- **bash:** `.bashrc` = skel do Mint + bloco que carrega NVM, PATH (npm-global, emacs) e `source ~/.devenv`. `.devenv` concentra aliases, prompt, histórico, fzf, zoxide, Go.
+- **Ferramentas disponíveis:** git 2.43, fzf 0.44, zoxide, shellcheck; sem stow, bats, chezmoi.
+
+## 9. Solução proposta
+
+### Estrutura final do repositório
+
+```text
+linux-config/
+├── install.sh                 # entrypoint: [--dry-run] [--packages] [--only <mod>] [--uninstall]
+├── lib/
+│   └── common.sh              # log, link_item (com backup), unlink_item, flags
+├── modules/
+│   ├── tmux.sh                # mapa origem→destino do módulo tmux
+│   ├── bash.sh
+│   └── claude.sh              # itera perfis × skills/agents
+├── scripts/
+│   └── install-packages.sh    # apt + TPM
+├── packages/
+│   └── apt.txt
+├── tmux/tmux.conf
+├── bash/
+│   ├── bashrc
+│   └── devenv
+├── claude/
+│   ├── CLAUDE.md
+│   ├── agents/{architecture-reviewer,performance-reviewer,security-auditor}.md
+│   ├── skills/{dev-code,dev-debug,dev-docs,dev-planning,dev-release,dev-review,dev-security,shared}/
+│   └── profiles/
+│       ├── default/settings.json    → ~/.claude/settings.json
+│       └── terminal/settings.json   → ~/.claude-terminal/settings.json
+├── tests/
+│   ├── run.sh                 # executa todos os testes com HOME temporário
+│   └── test_*.sh
+├── docs/dev-workflow/…
+├── .gitignore
+└── README.md
+```
+
+### Fluxo do `install.sh`
+
+1. Resolve `REPO_DIR` a partir de `BASH_SOURCE` (REQ-017).
+2. Interpreta flags; `--packages` chama `scripts/install-packages.sh` (pede sudo apenas ali).
+3. Para cada módulo selecionado, carrega `modules/<mod>.sh`, que chama `link_item <origem-no-repo> <destino-no-home>`.
+4. `link_item`:
+   - destino já é symlink para a origem → `ok`, nada a fazer (REQ-004);
+   - destino existe (arquivo, dir ou link diferente) → move para `~/.dotfiles-backup/<ts>/<caminho>` (REQ-003/016);
+   - cria diretório pai se preciso e `ln -s`;
+   - em `--dry-run`, apenas imprime a ação (REQ-005).
+5. Ao final, imprime resumo (criados, já ok, backups) e passos manuais pendentes.
+
+### Mapa do módulo claude
+
+Para cada perfil `P ∈ {default:~/.claude, terminal:~/.claude-terminal}`:
+
+- `claude/skills/<s>` → `P/skills/<s>` para cada skill versionada
+- `claude/agents/<a>.md` → `P/agents/<a>.md`
+- `claude/CLAUDE.md` → `P/CLAUDE.md`
+- `claude/profiles/<perfil>/settings.json` → `P/settings.json`
+
+## 10. Decisões técnicas
+
+Detalhadas em `DECISIONS.md`:
+
+- ADR-001 — Symlinks com script bash próprio (vs. stow/chezmoi/cópia).
+- ADR-002 — Links granulares por skill/agent, não do diretório `skills/` inteiro.
+- ADR-003 — Fonte única de skills/agents/CLAUDE.md, `settings.json` por perfil.
+- ADR-004 — Backup por movimentação, nunca remoção.
+
+## 11. Etapas de implementação
+
+Estados de implementação iniciais: todas `PENDING`.
+
+### STEP-001 — Estrutura base e `.gitignore`
+
+- **Objetivo:** criar o esqueleto do repo e as proteções contra vazamento.
+- **Descrição:** criar diretórios da seção 9; `.gitignore` com `*~`, `*.local`, `.credentials.json`, `.claude.json*`, `history.jsonl`, `**/synced/`, `**/.trash/`, `.dotfiles-backup/`.
+- **Arquivos:** `.gitignore`, diretórios vazios via conteúdo dos steps seguintes.
+- **Dependências:** nenhuma.
+- **Requisitos:** REQ-001, REQ-014.
+- **Critérios de aceitação:** `git check-ignore` confirma que `claude/.credentials.json`, `x~` e `claude/skills/synced/a` são ignorados.
+- **Testes:** TEST-012.
+- **Riscos:** RISK-003.
+- **Resultado:** repositório estruturado sem conteúdo sensível rastreável.
+
+### STEP-002 — Biblioteca `lib/common.sh`
+
+- **Objetivo:** implementar `link_item`, `unlink_item`, logging e modo dry-run.
+- **Descrição:** funções descritas na seção 9; `set -euo pipefail`; timestamp de backup único por execução; `unlink_item` remove só links cujo `readlink` aponta para `REPO_DIR`.
+- **Arquivos:** `lib/common.sh`.
+- **Dependências:** STEP-001.
+- **Requisitos:** REQ-002, REQ-003, REQ-004, REQ-005, REQ-012, REQ-016, REQ-017.
+- **Critérios de aceitação:** testes TEST-001 a TEST-006 passam com `HOME` temporário.
+- **Testes:** TEST-001 a TEST-006, TEST-013.
+- **Riscos:** RISK-002.
+- **Resultado:** primitiva de link segura e reutilizável.
+
+### STEP-003 — Módulos tmux e bash
+
+- **Objetivo:** versionar e linkar tmux e bash.
+- **Descrição:** copiar `~/.tmux.conf` → `tmux/tmux.conf`, `~/.bashrc` → `bash/bashrc`, `~/.devenv` → `bash/devenv` (conteúdo idêntico ao atual; sem os `*~`). Criar `modules/tmux.sh` e `modules/bash.sh`. Se P-1 for aceita, mover o export do `.profile` para o `devenv`.
+- **Arquivos:** `tmux/tmux.conf`, `bash/bashrc`, `bash/devenv`, `modules/tmux.sh`, `modules/bash.sh`.
+- **Dependências:** STEP-002.
+- **Requisitos:** REQ-001, REQ-002, REQ-006.
+- **Critérios de aceitação:** `tmux -L t -f tmux/tmux.conf start-server \; kill-server` sem erros; `bash -n bash/bashrc bash/devenv` ok; `bash -ic exit` com `HOME` de teste sem erros; diff zero entre repo e arquivos originais.
+- **Testes:** TEST-007, TEST-008.
+- **Riscos:** RISK-004.
+- **Resultado:** módulos tmux e bash instaláveis isoladamente.
+
+### STEP-004 — Módulo claude (skills, agents, CLAUDE.md)
+
+- **Objetivo:** fonte única para os dois perfis.
+- **Descrição:** copiar `~/.claude-terminal/skills/{dev-*,shared}` e `agents/*.md` (excluindo `*~`, `synced/`, `.trash/`) e `~/.claude/CLAUDE.md` para `claude/`. `modules/claude.sh` itera perfis × itens descobertos dinamicamente (`claude/skills/*/`, `claude/agents/*.md`), sem lista fixa.
+- **Arquivos:** `claude/skills/**`, `claude/agents/*.md`, `claude/CLAUDE.md`, `modules/claude.sh`.
+- **Dependências:** STEP-002.
+- **Requisitos:** REQ-001, REQ-007.
+- **Critérios de aceitação:** após instalar em `HOME` temporário, `~/.claude/skills/dev-planning` e `~/.claude-terminal/skills/dev-planning` resolvem para o mesmo caminho no repo; `skills/synced` pré-existente permanece intocado.
+- **Testes:** TEST-009, TEST-010.
+- **Riscos:** RISK-001, RISK-003.
+- **Resultado:** skills e agents iguais nos dois perfis a partir do repo.
+
+### STEP-005 — Settings por perfil e validação de escrita sobre symlink
+
+- **Objetivo:** versionar os `settings.json` e garantir que o Claude Code não quebre o link.
+- **Descrição:** copiar os dois `settings.json` para `claude/profiles/{default,terminal}/`. Validar manualmente: com o link aplicado, alterar uma opção via `/config` (ex.: tema) e verificar se `~/.claude-terminal/settings.json` continua symlink. Se o Claude substituir o link por arquivo, aplicar a contingência de RISK-001 (modo cópia para `settings.json` + comando `install.sh --pull-settings` que copia de volta ao repo) e registrar em DECISIONS.md.
+- **Arquivos:** `claude/profiles/*/settings.json`, `modules/claude.sh`.
+- **Dependências:** STEP-004.
+- **Requisitos:** REQ-008.
+- **Critérios de aceitação:** `jq . ` válido nos dois arquivos; evidência registrada do teste manual (link preservado ou contingência aplicada).
+- **Testes:** TEST-011, TEST-016 (manual).
+- **Riscos:** RISK-001.
+- **Resultado:** perfis com settings próprios e comportamento comprovado.
+
+### STEP-006 — `install.sh` (entrypoint, flags, uninstall)
+
+- **Objetivo:** orquestrar módulos.
+- **Descrição:** parse de `--dry-run`, `--packages`, `--only <mod>` (repetível), `--uninstall`, `--help`; flag inválida → código 2 com mensagem de uso; resumo final.
+- **Arquivos:** `install.sh`.
+- **Dependências:** STEP-003, STEP-004, STEP-005.
+- **Requisitos:** REQ-002, REQ-004, REQ-005, REQ-006, REQ-012, REQ-017.
+- **Critérios de aceitação:** TEST-001…TEST-006 executados via `install.sh`; `--only tmux` não toca `~/.claude`; `--uninstall` deixa `HOME` de teste sem links para o repo.
+- **Testes:** TEST-004, TEST-005, TEST-006, TEST-013.
+- **Riscos:** RISK-002.
+- **Resultado:** instalador completo.
+
+### STEP-007 — Bootstrap de pacotes
+
+- **Objetivo:** preparar máquina nova.
+- **Descrição:** `packages/apt.txt` (um pacote por linha, `#` comentário); `scripts/install-packages.sh` faz `sudo apt-get update` + `apt-get install -y` dos pacotes ausentes (checagem com `dpkg -s`), clona TPM em `~/.tmux/plugins/tpm` se ausente e executa `~/.tmux/plugins/tpm/bin/install_plugins`. Aborta com mensagem clara se `apt-get` não existir.
+- **Arquivos:** `packages/apt.txt`, `scripts/install-packages.sh`.
+- **Dependências:** STEP-006.
+- **Requisitos:** REQ-009, REQ-010.
+- **Critérios de aceitação:** `--dry-run --packages` lista pacotes faltantes sem instalar; execução real em VM/container Ubuntu instala tudo e TPM traz `tmux-wifi`.
+- **Testes:** TEST-014, TEST-017 (manual/container).
+- **Riscos:** RISK-005.
+- **Resultado:** máquina nova pronta com um comando.
+
+### STEP-008 — Testes automatizados e lint
+
+- **Objetivo:** consolidar a suíte.
+- **Descrição:** `tests/run.sh` cria `HOME=$(mktemp -d)` por teste, executa `tests/test_*.sh`, reporta PASS/FAIL e sai ≠ 0 em falha. Inclui `shellcheck` em todos os `.sh` e varredura de segredos.
+- **Arquivos:** `tests/run.sh`, `tests/test_*.sh`.
+- **Dependências:** STEP-002 (pode evoluir junto com STEP-003…007).
+- **Requisitos:** REQ-014, REQ-015.
+- **Critérios de aceitação:** `./tests/run.sh` retorna 0; nenhum teste escreve fora do `HOME` temporário.
+- **Testes:** TEST-001…TEST-015.
+- **Riscos:** RISK-002.
+- **Resultado:** regressões detectáveis.
+
+### STEP-009 — README e migração desta máquina
+
+- **Objetivo:** documentar e aplicar na máquina atual.
+- **Descrição:** README (REQ-011). Na máquina atual, rodar `./install.sh --dry-run`, conferir, e então `./install.sh`: os originais vão para `~/.dotfiles-backup/<ts>/` e são substituídos por links. Abrir novo terminal, `tmux` e `claude`/`claude-alt` para validar.
+- **Arquivos:** `README.md`.
+- **Dependências:** STEP-006, STEP-007, STEP-008.
+- **Requisitos:** REQ-011.
+- **Critérios de aceitação:** checklist manual TEST-016/TEST-018 registrado com evidência; `diff` entre backup e repo vazio (exceto P-1 se aplicada).
+- **Testes:** TEST-018.
+- **Riscos:** RISK-002, RISK-004.
+- **Resultado:** esta máquina usando o repo como fonte de verdade.
+
+### Matriz de rastreabilidade
+
+| Requisito | Etapas | Testes |
+|---|---|---|
+| REQ-001 | 001, 003, 004 | TEST-007, 009 |
+| REQ-002 | 002, 003, 006 | TEST-001 |
+| REQ-003 | 002 | TEST-002 |
+| REQ-004 | 002, 006 | TEST-003 |
+| REQ-005 | 002, 006 | TEST-004 |
+| REQ-006 | 003, 006 | TEST-005 |
+| REQ-007 | 004 | TEST-009, 010 |
+| REQ-008 | 005 | TEST-011, 016 |
+| REQ-009 | 007 | TEST-014, 017 |
+| REQ-010 | 007 | TEST-017 |
+| REQ-011 | 009 | revisão |
+| REQ-012 | 002, 006 | TEST-006 |
+| REQ-013 | todas | TEST-015 |
+| REQ-014 | 001, 008 | TEST-012 |
+| REQ-015 | 008 | TEST-015 |
+| REQ-016 | 002 | TEST-002 |
+| REQ-017 | 002, 006 | TEST-013 |
+
+## 12. Estratégia de testes
+
+Testes automatizados em bash puro (`tests/run.sh`), sempre com `HOME` temporário — nunca tocam o `$HOME` real.
+
+| ID | Nível | Comportamento | Resultado esperado |
+|---|---|---|---|
+| TEST-001 | Integração | Instalação em HOME vazio | Todos os destinos são symlinks para o repo |
+| TEST-002 | Integração | Destino existente (arquivo comum e diretório) | Original movido para `~/.dotfiles-backup/<ts>/` com conteúdo intacto; link criado |
+| TEST-003 | Regressão | Executar install duas vezes | 2ª execução: 0 links criados, 0 backups |
+| TEST-004 | Funcional | `--dry-run` | Saída lista ações; árvore do HOME idêntica antes/depois |
+| TEST-005 | Funcional | `--only tmux` | Só `~/.tmux.conf` criado; `~/.claude` inexistente |
+| TEST-006 | Funcional | `--uninstall` | Links para o repo removidos; links/arquivos não relacionados preservados |
+| TEST-007 | Integração | Config tmux carrega | `tmux -L test -f tmux/tmux.conf` inicia e encerra sem erro |
+| TEST-008 | Integração | bash carrega | `bash -n` ok; `HOME=tmp bash -ic exit` sem stderr |
+| TEST-009 | Integração | Fonte única nos dois perfis | `readlink -f` das skills nos dois perfis é idêntico |
+| TEST-010 | Regressão | Conteúdo gerenciado preservado | `skills/synced/x` pré-existente continua lá após install e uninstall |
+| TEST-011 | Unitário | settings válidos | `jq .` (ou `python3 -m json.tool`) aceita ambos |
+| TEST-012 | Segurança | Nada sensível rastreado | `git ls-files` sem `.credentials`, `.claude.json`, `history.jsonl`, `*~`; grep por padrões de token (`sk-ant-`, `"accessToken"`, `PRIVATE KEY`) sem ocorrências |
+| TEST-013 | Funcional | Repo em caminho arbitrário | Clone em `/tmp/x/y` instala links com caminho absoluto correto |
+| TEST-014 | Funcional | Pacotes em dry-run | Lista apenas pacotes ausentes, sem chamar `apt-get install` |
+| TEST-015 | Qualidade | Lint | `shellcheck` sem avisos em todos os `.sh` |
+| TEST-016 | Manual | Claude grava settings via `/config` | Link preservado ou contingência aplicada (evidência registrada) |
+| TEST-017 | Manual | Máquina/container Ubuntu limpo | `--packages` instala pacotes, TPM e `tmux-wifi` |
+| TEST-018 | Manual | Migração desta máquina | Novo terminal, tmux, `claude` e `claude-alt` funcionam; skills `dev-*` listadas nos dois perfis |
+
+## 13. Riscos e mitigação
+
+| ID | Risco | Cat. | P | I | Pont. | Nível | Tratamento |
+|---|---|---|---|---|---|---|---|
+| RISK-001 | Claude Code substitui `settings.json` (ou outros arquivos linkados) por arquivo comum ao gravar (escrita atômica via rename), desfazendo o link e divergindo do repo | COMPATIBILITY | 3 | 3 | 9 | MEDIUM | Mitigar: link por item, não do diretório; TEST-016 valida no STEP-005. Contingência: modo cópia para `settings.json` + `--pull-settings`. |
+| RISK-002 | Instalador sobrescreve/perde configuração existente | DATA | 2 | 4 | 8 | MEDIUM | Mitigar: só move para backup (REQ-016), `--dry-run`, testes em HOME temporário. Contingência: restaurar de `~/.dotfiles-backup/`. |
+| RISK-003 | Segredo ou estado de sessão commitado (repo é privado, mas o histórico é permanente) | SECURITY | 2 | 4 | 8 | MEDIUM | Evitar: lista explícita do que é versionado, `.gitignore`, TEST-012. Contingência: rotacionar credencial e reescrever histórico. |
+| RISK-004 | `.bashrc`/`.devenv` falham em máquina sem NVM/Go/emacs, ou com skel diferente | COMPATIBILITY | 2 | 2 | 4 | LOW | Aceitar/mitigar: trechos já condicionais; TEST-008 em HOME limpo. |
+| RISK-005 | Pacote ausente no repositório apt da distro-alvo (ex.: `zoxide` em versões antigas) | INFRASTRUCTURE | 2 | 2 | 4 | LOW | Mitigar: instalar pacote a pacote e reportar falhas sem abortar o resto. |
+| RISK-006 | Edição feita num perfil afeta o outro (fonte única) | OPERATIONAL | 2 | 1 | 2 | LOW | Aceito por decisão (ADR-003); `settings.json` continua separado. |
+
+## 14. Critérios gerais de conclusão
+
+- Todos os STEPs em `APPROVED` após revisão.
+- `./tests/run.sh` retorna 0 (evidência registrada).
+- TEST-016, TEST-017 e TEST-018 executados com evidência, ou limitação justificada.
+- `git ls-files` sem conteúdo sensível (TEST-012).
+- README cobre instalação, passos manuais e desinstalação.
+- Esta máquina operando a partir do repo, com backups preservados.

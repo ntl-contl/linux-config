@@ -1,0 +1,390 @@
+#!/usr/bin/env bash
+#
+# tests/test_common.sh — testes de lib/common.sh (STEP-002).
+#
+# Cada teste roda em um subshell isolado, com:
+#   - HOME temporário (o HOME real nunca é tocado);
+#   - um "repositório falso" em caminho arbitrário, contendo uma cópia de
+#     lib/common.sh, para validar a detecção de REPO_DIR (REQ-017).
+#
+# Uso: tests/test_common.sh        (respeita TMPDIR)
+# Saída: PASS/FAIL por teste; código 0 se todos passarem.
+
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/helpers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
+LIB_SRC="${REPO_ROOT}/lib/common.sh"
+
+# Cria um ambiente novo e define: SANDBOX, HOME, FAKE_REPO.
+setup_env() {
+    SANDBOX="$(mktemp -d)"
+    export HOME="${SANDBOX}/home"
+    FAKE_REPO="${SANDBOX}/caminho qualquer/linux-config"   # com espaço de propósito
+    mkdir -p "${HOME}" "${FAKE_REPO}/lib" "${FAKE_REPO}/tmux" "${FAKE_REPO}/claude/skills/demo"
+    cp "${LIB_SRC}" "${FAKE_REPO}/lib/common.sh"
+    printf 'set -g mouse on\n' > "${FAKE_REPO}/tmux/tmux.conf"
+    printf '# demo\n' > "${FAKE_REPO}/claude/skills/demo/SKILL.md"
+}
+
+load_lib() {
+    unset _DOTFILES_COMMON_LOADED REPO_DIR BACKUP_DIR
+    # shellcheck source=SCRIPTDIR/../lib/common.sh
+    source "${FAKE_REPO}/lib/common.sh"
+}
+
+# ----------------------------------------------------------------------
+# Testes
+# ----------------------------------------------------------------------
+
+# TEST-001 — instalação em HOME vazio: arquivo e diretório, destino aninhado.
+t001_link_em_home_vazio() {
+    load_lib
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    link_item "${REPO_DIR}/claude/skills/demo" "${HOME}/.claude/skills/demo" >/dev/null
+    assert_link_to "${HOME}/.tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+    assert_link_to "${HOME}/.claude/skills/demo" "${REPO_DIR}/claude/skills/demo"
+    assert_eq "${COUNT_LINKED}" 2 "links criados"
+    assert_eq "${COUNT_BACKED_UP}" 0 "backups"
+    [[ ! -e "${HOME}/.dotfiles-backup" ]] || fail "backup criado sem conflito"
+}
+
+# TEST-002 — conflito com arquivo, diretório e link alheio: tudo vai para
+# backup com conteúdo intacto e caminho relativo preservado (REQ-003/016).
+t002_backup_de_conflitos() {
+    mkdir -p "${HOME}/.claude/skills/demo/sub"
+    printf 'conteudo original\n' > "${HOME}/.tmux.conf"
+    printf 'skill local\n' > "${HOME}/.claude/skills/demo/sub/f.md"
+    printf 'x\n' > "${SANDBOX}/alheio"
+    mkdir -p "${HOME}/.config"
+    ln -s "${SANDBOX}/alheio" "${HOME}/.config/outro"
+    load_lib
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    link_item "${REPO_DIR}/claude/skills/demo" "${HOME}/.claude/skills/demo" >/dev/null
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.config/outro" >/dev/null
+    assert_link_to "${HOME}/.tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+    assert_link_to "${HOME}/.claude/skills/demo" "${REPO_DIR}/claude/skills/demo"
+    assert_eq "$(cat "${BACKUP_DIR}/.tmux.conf")" "conteudo original" "backup do arquivo"
+    assert_eq "$(cat "${BACKUP_DIR}/.claude/skills/demo/sub/f.md")" "skill local" "backup do diretório"
+    assert_link_to "${BACKUP_DIR}/.config/outro" "${SANDBOX}/alheio"
+    assert_eq "${COUNT_BACKED_UP}" 3 "backups"
+    [[ "${BACKUP_DIR}" == "${HOME}/.dotfiles-backup/"* ]] || fail "backup fora de ~/.dotfiles-backup: ${BACKUP_DIR}"
+    # o repositório não foi alterado
+    assert_eq "$(cat "${REPO_DIR}/tmux/tmux.conf")" "set -g mouse on" "conteúdo do repo"
+}
+
+# TEST-003 — idempotência: segunda execução (novo processo) não cria links
+# nem backups (REQ-004).
+t003_idempotencia() {
+    (load_lib; link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null)
+    rm -rf "${HOME}/.dotfiles-backup"
+    local before; before="$(snapshot "${HOME}")"
+    load_lib
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    assert_eq "${COUNT_LINKED}" 0 "links criados na 2ª execução"
+    assert_eq "${COUNT_BACKED_UP}" 0 "backups na 2ª execução"
+    assert_eq "${COUNT_OK}" 1 "já corretos"
+    assert_eq "$(snapshot "${HOME}")" "${before}" "árvore do HOME"
+}
+
+# TEST-004 — dry-run: lista ações e não altera nada (REQ-005).
+t004_dry_run() {
+    printf 'original\n' > "${HOME}/.tmux.conf"
+    local before out; before="$(snapshot "${HOME}")"
+    export DRY_RUN=1
+    load_lib
+    out="$(link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf"
+           link_item "${REPO_DIR}/claude/skills/demo" "${HOME}/.claude/skills/demo"
+           print_summary)"
+    assert_eq "$(snapshot "${HOME}")" "${before}" "árvore do HOME após dry-run"
+    grep -q '^\[dry-run\] mv -- ' <<<"${out}" || fail "dry-run não listou o backup"
+    grep -q '^\[dry-run\] ln -s -T -- ' <<<"${out}" || fail "dry-run não listou o link"
+    grep -q 'nada foi alterado' <<<"${out}" || fail "resumo não indica dry-run"
+}
+
+# TEST-006 — unlink remove só links do repo; preserva o resto (REQ-012).
+t006_unlink_seletivo() {
+    load_lib
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    printf 'x\n' > "${SANDBOX}/alheio"
+    ln -s "${SANDBOX}/alheio" "${HOME}/.link-alheio"
+    printf 'meu\n' > "${HOME}/.arquivo-comum"
+    unlink_item "${HOME}/.tmux.conf" >/dev/null
+    unlink_item "${HOME}/.link-alheio" 2>/dev/null
+    unlink_item "${HOME}/.arquivo-comum" 2>/dev/null
+    unlink_item "${HOME}/.nao-existe"
+    [[ ! -e "${HOME}/.tmux.conf" && ! -L "${HOME}/.tmux.conf" ]] || fail "link do repo não removido"
+    assert_link_to "${HOME}/.link-alheio" "${SANDBOX}/alheio"
+    assert_eq "$(cat "${HOME}/.arquivo-comum")" "meu" "arquivo comum"
+    assert_eq "${COUNT_UNLINKED}" 1 "links removidos"
+    assert_eq "${COUNT_SKIPPED}" 2 "preservados"
+    [[ -f "${REPO_DIR}/tmux/tmux.conf" ]] || fail "origem no repo foi removida"
+}
+
+# TEST-006b — unlink em dry-run não remove nada.
+t006b_unlink_dry_run() {
+    (load_lib; link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null)
+    export DRY_RUN=1
+    load_lib
+    unlink_item "${HOME}/.tmux.conf" >/dev/null
+    assert_link_to "${HOME}/.tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+}
+
+# TEST-013 — repo em caminho arbitrário (com espaço) e acessado via symlink:
+# REPO_DIR é detectado e normalizado; links usam caminho absoluto físico.
+t013_caminho_arbitrario() {
+    ln -s "${FAKE_REPO}" "${SANDBOX}/atalho-repo"
+    unset _DOTFILES_COMMON_LOADED REPO_DIR BACKUP_DIR
+    # shellcheck source=SCRIPTDIR/../lib/common.sh
+    source "${SANDBOX}/atalho-repo/lib/common.sh"
+    assert_eq "${REPO_DIR}" "$(cd -P "${FAKE_REPO}" && pwd)" "REPO_DIR detectado"
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    assert_link_to "${HOME}/.tmux.conf" "$(cd -P "${FAKE_REPO}" && pwd)/tmux/tmux.conf"
+    [[ "$(cat "${HOME}/.tmux.conf")" == "set -g mouse on" ]] || fail "link não resolve"
+}
+
+# TEST-013b — REPO_DIR informado por quem carrega (relativo ou via symlink)
+# é normalizado para caminho absoluto físico; senão, a comparação de
+# idempotência e o unlink falhariam com links equivalentes.
+t013b_repo_dir_informado_normalizado() {
+    local fisico; fisico="$(cd -P "${FAKE_REPO}" && pwd)"
+    ln -s "${FAKE_REPO}" "${SANDBOX}/atalho-repo"
+    unset _DOTFILES_COMMON_LOADED BACKUP_DIR
+    REPO_DIR="${SANDBOX}/atalho-repo"
+    # shellcheck source=SCRIPTDIR/../lib/common.sh
+    source "${FAKE_REPO}/lib/common.sh"
+    assert_eq "${REPO_DIR}" "${fisico}" "REPO_DIR via symlink"
+    unset _DOTFILES_COMMON_LOADED
+    cd "${SANDBOX}"          # o teste já roda em subshell próprio
+    REPO_DIR='atalho-repo'   # relativo ao diretório atual
+    # shellcheck source=SCRIPTDIR/../lib/common.sh
+    source "${FAKE_REPO}/lib/common.sh"
+    assert_eq "${REPO_DIR}" "${fisico}" "REPO_DIR relativo"
+}
+
+# Validação de entrada: nada é alterado e o erro é contado.
+t_validacao_entrada() {
+    load_lib
+    printf 'fora\n' > "${SANDBOX}/fora-do-repo"
+    if link_item "${SANDBOX}/fora-do-repo" "${HOME}/.x" 2>/dev/null; then fail "aceitou origem fora do repo"; fi
+    if link_item "tmux/tmux.conf" "${HOME}/.x" 2>/dev/null; then fail "aceitou origem relativa"; fi
+    if link_item "${REPO_DIR}/nao-existe" "${HOME}/.x" 2>/dev/null; then fail "aceitou origem inexistente"; fi
+    if link_item "${REPO_DIR}/tmux/tmux.conf" "${SANDBOX}/fora-do-home" 2>/dev/null; then fail "aceitou destino fora do HOME"; fi
+    if link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}" 2>/dev/null; then fail "aceitou o próprio HOME como destino"; fi
+    if link_item "${REPO_DIR}/tmux/tmux.conf" ".x" 2>/dev/null; then fail "aceitou destino relativo"; fi
+    if link_item "${REPO_DIR}/tmux/tmux.conf" 2>/dev/null; then fail "aceitou 1 argumento"; fi
+    assert_eq "${COUNT_ERRORS}" 7 "erros contados"
+    [[ ! -e "${HOME}/.x" && ! -e "${SANDBOX}/fora-do-home" ]] || fail "algo foi criado"
+}
+
+# Diretório pai que já é link para dentro do repo: recusa, para não gravar
+# links dentro do próprio repositório.
+t_pai_dentro_do_repo() {
+    load_lib
+    mkdir -p "${HOME}/.claude"
+    ln -s "${REPO_DIR}/claude/skills" "${HOME}/.claude/skills"
+    if link_item "${REPO_DIR}/claude/skills/demo" "${HOME}/.claude/skills/demo" 2>/dev/null; then
+        fail "aceitou destino cujo pai resolve para dentro do repo"
+    fi
+    [[ ! -L "${REPO_DIR}/claude/skills/demo" ]] || fail "link criado dentro do repo"
+}
+
+# Dois conflitos no mesmo caminho na mesma execução: o 2º backup ganha sufixo
+# e nenhum é sobrescrito.
+t_backup_sem_sobrescrita() {
+    load_lib
+    printf 'v1\n' > "${HOME}/.tmux.conf"
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    rm "${HOME}/.tmux.conf"
+    printf 'v2\n' > "${HOME}/.tmux.conf"
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    assert_eq "$(cat "${BACKUP_DIR}/.tmux.conf")" "v1" "1º backup"
+    assert_eq "$(cat "${BACKUP_DIR}/.tmux.conf.1")" "v2" "2º backup"
+}
+
+# Link existente para o repo, mas para outra origem: vai para backup e é
+# substituído.
+t_link_do_repo_com_alvo_diferente() {
+    load_lib
+    ln -s "${REPO_DIR}/claude/skills/demo/SKILL.md" "${HOME}/.tmux.conf"
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    assert_link_to "${HOME}/.tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+    assert_link_to "${BACKUP_DIR}/.tmux.conf" "${REPO_DIR}/claude/skills/demo/SKILL.md"
+}
+
+# HOME inválido: carregar a biblioteca falha.
+t_home_invalido() {
+    local lib="${FAKE_REPO}/lib/common.sh" h
+    for h in "relativo" "${SANDBOX}/nao-existe" "/"; do
+        # processo novo com HOME próprio (não altera o HOME deste teste)
+        # shellcheck disable=SC2016  # $1 é expandido pelo bash -c, de propósito
+        if env -u _DOTFILES_COMMON_LOADED HOME="${h}" bash -c 'source "$1"' _ "${lib}" 2>/dev/null; then
+            fail "aceitou HOME='${h}'"
+        fi
+    done
+}
+
+# ----------------------------------------------------------------------
+# Regressões do RVW-003
+# ----------------------------------------------------------------------
+
+# Sem permissão de escrita, o teste de falha real não funciona como root.
+skip_if_root() {
+    if [[ "${EUID}" -eq 0 ]]; then
+        echo "    (ignorado: root ignora permissões de diretório)"
+        exit 0
+    fi
+}
+
+# REV-005 — `mv` do backup falha e link_item é chamado com `||` (set -e
+# desligado dentro da função): deve retornar erro, não contar sucesso e
+# não gravar nada dentro do diretório do usuário.
+t_rev005_falha_mv_com_ou() {
+    skip_if_root
+    mkdir -p "${HOME}/.cfg/dir-alvo"
+    printf 'dado\n' > "${HOME}/.cfg/dir-alvo/f"
+    chmod a-w "${HOME}/.cfg"
+    load_lib
+    local rc=0
+    link_item "${REPO_DIR}/claude/skills/demo" "${HOME}/.cfg/dir-alvo" 2>/dev/null || rc=$?
+    chmod u+w "${HOME}/.cfg"
+    assert_eq "${rc}" 1 "código de retorno"
+    assert_eq "${COUNT_ERRORS}" 1 "erros"
+    assert_eq "${COUNT_LINKED}" 0 "links criados"
+    assert_eq "${COUNT_BACKED_UP}" 0 "backups"
+    [[ -d "${HOME}/.cfg/dir-alvo" && ! -L "${HOME}/.cfg/dir-alvo" ]] || fail "diretório do usuário alterado"
+    assert_eq "$(ls -A "${HOME}/.cfg/dir-alvo")" "f" "conteúdo do diretório do usuário"
+}
+
+# REV-005 — `mv` "finge" sucesso sem mover (simula falha silenciosa): o
+# `ln -T` não pode gravar dentro do diretório; erro é contado.
+t_rev005_ln_nunca_grava_dentro_de_diretorio() {
+    mkdir -p "${HOME}/.cfg/dir-alvo"
+    printf 'dado\n' > "${HOME}/.cfg/dir-alvo/f"
+    load_lib
+    # shellcheck disable=SC2317  # chamada indiretamente por _run
+    mv() { return 0; }   # sobrescreve o comando usado por _run
+    local rc=0
+    link_item "${REPO_DIR}/claude/skills/demo" "${HOME}/.cfg/dir-alvo" 2>/dev/null || rc=$?
+    unset -f mv
+    assert_eq "${rc}" 1 "código de retorno"
+    assert_eq "${COUNT_LINKED}" 0 "links criados"
+    assert_eq "${COUNT_ERRORS}" 1 "erros"
+    assert_eq "$(ls -A "${HOME}/.cfg/dir-alvo")" "f" "nada gravado dentro do diretório"
+}
+
+# REV-005 — `rm` do unlink falha: erro contado, link preservado.
+t_rev005_falha_rm_no_unlink() {
+    skip_if_root
+    mkdir -p "${HOME}/.cfg"
+    load_lib
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.cfg/tmux.conf" >/dev/null
+    chmod a-w "${HOME}/.cfg"
+    local rc=0
+    unlink_item "${HOME}/.cfg/tmux.conf" 2>/dev/null || rc=$?
+    chmod u+w "${HOME}/.cfg"
+    assert_eq "${rc}" 1 "código de retorno"
+    assert_eq "${COUNT_UNLINKED}" 0 "links removidos"
+    assert_eq "${COUNT_ERRORS}" 1 "erros"
+    assert_link_to "${HOME}/.cfg/tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+}
+
+# REV-006 — `..` não contorna as checagens de HOME e repositório.
+t_rev006_dotdot_recusado() {
+    mkdir -p "${SANDBOX}/fora"
+    printf 'importante\n' > "${SANDBOX}/fora/arq"
+    printf 'segredo\n' > "${SANDBOX}/fora.txt"
+    load_lib
+    if link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/../fora/arq" 2>/dev/null; then fail "aceitou destino com .. fora do HOME"; fi
+    if link_item "${REPO_DIR}/../fora.txt" "${HOME}/.x" 2>/dev/null; then fail "aceitou origem com .. fora do repo"; fi
+    if unlink_item "${HOME}/../fora/arq" 2>/dev/null; then fail "unlink aceitou destino com .. fora do HOME"; fi
+    assert_eq "${COUNT_ERRORS}" 3 "erros"
+    assert_eq "$(cat "${SANDBOX}/fora/arq")" "importante" "arquivo fora do HOME intacto"
+    [[ ! -e "${HOME}/.x" && ! -e "${HOME}/.dotfiles-backup" ]] || fail "algo foi criado"
+    # `..` que continua dentro dos limites é aceito e normalizado.
+    link_item "${REPO_DIR}/claude/../tmux/tmux.conf" "${HOME}/.config/../.tmux.conf" >/dev/null
+    assert_link_to "${HOME}/.tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+}
+
+# REV-007 — origem com e sem barra final é a mesma: a 2ª execução não gera
+# backup; o repositório inteiro (`$REPO_DIR/`) é recusado.
+t_rev007_barra_final() {
+    (load_lib; for s in "${REPO_DIR}"/claude/skills/*/; do link_item "${s}" "${HOME}/.claude/skills/$(basename "${s}")" >/dev/null; done)
+    assert_link_to "${HOME}/.claude/skills/demo" "$(cd -P "${FAKE_REPO}" && pwd)/claude/skills/demo"
+    load_lib
+    link_item "${REPO_DIR}/claude/skills/demo" "${HOME}/.claude/skills/demo/" >/dev/null
+    assert_eq "${COUNT_OK}" 1 "já corretos"
+    assert_eq "${COUNT_BACKED_UP}" 0 "backups"
+    if link_item "${REPO_DIR}/" "${HOME}/.repo-inteiro" 2>/dev/null; then fail "aceitou o repositório inteiro como origem"; fi
+    if link_item "${REPO_DIR}/." "${HOME}/.repo-inteiro" 2>/dev/null; then fail "aceitou REPO_DIR/. como origem"; fi
+    # unlink com barra final remove o link, não o conteúdo do repo
+    unlink_item "${HOME}/.claude/skills/demo/" >/dev/null
+    [[ ! -L "${HOME}/.claude/skills/demo" ]] || fail "unlink com barra final não removeu o link"
+    [[ -f "${REPO_DIR}/claude/skills/demo/SKILL.md" ]] || fail "conteúdo do repo afetado"
+}
+
+# REV-008 — HOME com barra final funciona; backup preserva o caminho relativo.
+t_rev008_home_barra_final() {
+    printf 'original\n' > "${HOME}/.tmux.conf"
+    export HOME="${HOME}/"
+    load_lib
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}.tmux.conf" >/dev/null
+    assert_link_to "${HOME%/}/.tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+    assert_eq "$(cat "${BACKUP_DIR}/.tmux.conf")" "original" "backup no caminho relativo"
+    assert_eq "${COUNT_ERRORS}" 0 "erros"
+}
+
+# REV-009 — repositório dentro do HOME (layout desta máquina): destino igual
+# à raiz do repo ou a um diretório acima dela é recusado; nada é movido.
+# Um symlink que aponta para o repo pode ser substituído (só o link vai
+# para o backup).
+t_rev009_destino_contem_repo() {
+    mkdir -p "${HOME}/projects/outro"
+    printf 'meu\n' > "${HOME}/projects/outro/f"
+    cp -r "${FAKE_REPO}" "${HOME}/projects/linux-config"
+    local repo_no_home="${HOME}/projects/linux-config"
+    unset _DOTFILES_COMMON_LOADED REPO_DIR BACKUP_DIR
+    # shellcheck source=SCRIPTDIR/../lib/common.sh
+    source "${repo_no_home}/lib/common.sh"
+    local before; before="$(snapshot "${HOME}")"
+    if link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/projects/linux-config" 2>/dev/null; then fail "aceitou destino = raiz do repo"; fi
+    if link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/projects" 2>/dev/null; then fail "aceitou destino acima do repo"; fi
+    if link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/projects/" 2>/dev/null; then fail "aceitou destino acima do repo (barra final)"; fi
+    if link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/projects/outro/../linux-config" 2>/dev/null; then fail "aceitou raiz do repo via .."; fi
+    assert_eq "${COUNT_ERRORS}" 4 "erros"
+    assert_eq "$(snapshot "${HOME}")" "${before}" "HOME inalterado"
+    # caminho para o repo via symlink no HOME: o destino é o link
+    ln -s "${repo_no_home}" "${HOME}/atalho-repo"
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/atalho-repo" >/dev/null
+    assert_link_to "${HOME}/atalho-repo" "${REPO_DIR}/tmux/tmux.conf"
+    assert_link_to "${BACKUP_DIR}/atalho-repo" "${repo_no_home}"
+    [[ -d "${repo_no_home}" && ! -L "${repo_no_home}" ]] || fail "repositório alterado"
+    # um link comum continua funcionando com o repo dentro do HOME
+    link_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/.tmux.conf" >/dev/null
+    assert_link_to "${HOME}/.tmux.conf" "${REPO_DIR}/tmux/tmux.conf"
+}
+
+# ----------------------------------------------------------------------
+
+run_test "TEST-001 link em HOME vazio"                    t001_link_em_home_vazio
+run_test "TEST-002 backup de arquivo, diretório e link"   t002_backup_de_conflitos
+run_test "TEST-003 idempotência"                          t003_idempotencia
+run_test "TEST-004 dry-run não altera o HOME"             t004_dry_run
+run_test "TEST-006 unlink seletivo"                       t006_unlink_seletivo
+run_test "TEST-006b unlink em dry-run"                    t006b_unlink_dry_run
+run_test "TEST-013 repo em caminho arbitrário/symlink"    t013_caminho_arbitrario
+run_test "TEST-013b REPO_DIR informado é normalizado"     t013b_repo_dir_informado_normalizado
+run_test "validação de entrada"                           t_validacao_entrada
+run_test "pai do destino dentro do repo"                  t_pai_dentro_do_repo
+run_test "backup sem sobrescrita"                         t_backup_sem_sobrescrita
+run_test "link do repo com alvo diferente"                t_link_do_repo_com_alvo_diferente
+run_test "HOME inválido"                                  t_home_invalido
+run_test "REV-005 mv falha, chamada com ||"               t_rev005_falha_mv_com_ou
+run_test "REV-005 ln nunca grava dentro de diretório"     t_rev005_ln_nunca_grava_dentro_de_diretorio
+run_test "REV-005 rm falha no unlink"                     t_rev005_falha_rm_no_unlink
+run_test "REV-006 .. não contorna as checagens"           t_rev006_dotdot_recusado
+run_test "REV-007 barra final na origem"                  t_rev007_barra_final
+run_test "REV-008 HOME com barra final"                   t_rev008_home_barra_final
+run_test "REV-009 destino que contém o repositório"       t_rev009_destino_contem_repo
+
+finish_tests

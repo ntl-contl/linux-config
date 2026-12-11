@@ -1,0 +1,150 @@
+# STATUS — linux-config
+
+- **Planejamento:** `APPROVED` (aprovado pelo usuário em 2026-12-11)
+- **Atualizado em:** 2026-12-11
+- **Etapa atual:** STEP-009 — `APPROVED` (RVW-014). Todas as etapas (001–009) aprovadas
+
+## Etapas previstas
+
+| Etapa | Título | Status | Depende de |
+|---|---|---|---|
+| STEP-001 | Estrutura base e `.gitignore` | APPROVED | — |
+| STEP-002 | Biblioteca `lib/common.sh` | APPROVED | 001 |
+| STEP-003 | Módulos tmux e bash | APPROVED | 002 |
+| STEP-004 | Módulo claude (skills, agents, CLAUDE.md) | APPROVED | 002 |
+| STEP-005 | Settings por perfil + validação de escrita sobre symlink | APPROVED | 004 |
+| STEP-006 | `install.sh` (flags, uninstall) | APPROVED | 003, 004, 005 |
+| STEP-007 | Bootstrap de pacotes (apt + TPM) | APPROVED | 006 |
+| STEP-008 | Testes automatizados e lint | APPROVED | 002 (evolui junto) |
+| STEP-009 | README e migração desta máquina | APPROVED | 006, 007, 008 |
+
+## STEP-001 — registro de execução
+
+- **Arquivos criados:** `.gitignore`
+- **Arquivos modificados:** `docs/dev-workflow/ROADMAP.md` (status → APPROVED), `docs/dev-workflow/STATUS.md`, `docs/dev-workflow/REVIEW.md` (novo)
+- **Diretórios:** não criados nesta etapa — git não versiona diretórios vazios e o protocolo proíbe documentos vazios; cada diretório nasce com o conteúdo do step correspondente.
+- **Testes:** critério de aceitação do STEP-001 e TEST-012 (parcial) — ver `REVIEW.md`. Resultado: PASS.
+- **Revisão:** RVW-001 — CHANGES_REQUESTED. REV-001 (MEDIUM, SECURITY): `.gitignore` não bloqueia `sessions/*.key`, `settings.local.json`, `projects/` e outros estados do Claude. REV-002 (LOW), REV-003 (INFO).
+- **Correção:** `.gitignore` com lista de permissão em `claude/` (ADR-005); ver `REVIEW.md`.
+- **Revisão:** RVW-002 — APPROVED. REV-001 a REV-003 resolvidos; REV-004 (INFO) encaminhado para STEP-008/STEP-009.
+- **Commit:** não realizado (aguardando solicitação do usuário).
+
+## STEP-002 — registro de execução
+
+- **Arquivos criados:** `lib/common.sh` (biblioteca), `tests/test_common.sh` (testes da biblioteca; adiantado do STEP-008, conforme "evolui junto")
+- **Testes:** `TMPDIR=<scratch> ./tests/test_common.sh` → 13 PASS / 0 FAIL; `shellcheck -x lib/common.sh tests/test_common.sh` → sem avisos; testes de mutação: 11 de 11 mutações detectadas. Detalhes em `REVIEW.md`.
+- **TEST-005 (`--only`):** NOT_APPLICABLE nesta etapa, porque depende das opções do `install.sh` (STEP-006).
+- **Revisão:** RVW-003 — CHANGES_REQUESTED. REV-005 (MEDIUM): falha de `mv`/`ln` ignorada quando chamado com `||`, o que cria o link dentro do diretório do usuário e informa sucesso falso. REV-006 (LOW): `..` contorna as validações. REV-007 (LOW): barra final quebra a idempotência. REV-008 (INFO): `HOME` com barra final.
+- **Correção:** verificação de cada comando, `ln -T`, normalização de caminhos e `HOME`; 6 testes de regressão; 19/19 PASS; 20/20 mutações detectadas. Ver `REVIEW.md`.
+- **Revisão:** RVW-004 — APPROVED. REV-005 a REV-008 resolvidos. Novos: REV-009 (LOW, destino que contém o repo é aceito; corrigir antes do STEP-006) e REV-010 (INFO, dry-run não antecipa falhas de permissão).
+- **Correção REV-009:** guarda para destino que contém o repo; 20/20 PASS; 4/4 mutações detectadas.
+- **Revisão:** RVW-005 — APPROVED. REV-009 resolvido; sem regressões (19/19 mutações anteriores detectadas).
+- **Commit:** não realizado.
+
+## STEP-003 — registro de execução
+
+- **Arquivos criados:** `tmux/tmux.conf`, `bash/bashrc`, `bash/devenv` (cópias idênticas), `modules/tmux.sh`, `modules/bash.sh`, `tests/helpers.sh`, `tests/test_modules.sh`
+- **Arquivos modificados:** `tests/test_common.sh` (usa `helpers.sh`), `docs/dev-workflow/DECISIONS.md` (ADR-006)
+- **Testes:** `test_common.sh` 20/20; `test_modules.sh` 10/10; shellcheck sem avisos; 8/8 mutações detectadas (com controle). Detalhes em `REVIEW.md`.
+- **P-1:** sem resposta do usuário; escopo mantido (não movido).
+- **Revisão:** RVW-006 — APPROVED. REV-011 (LOW): `sed -i` e ferramentas similares substituem o link e o repo diverge sem aviso → STEP-006/STEP-009/`/dev-planning`. REV-012 (LOW): testes acoplados aos aliases pessoais do devenv → STEP-008.
+- **Limpeza:** 7 sockets órfãos do tmux criados durante a etapa removidos de `/tmp/tmux-1000/`; o socket `default` do usuário não foi tocado.
+- **Commit:** não realizado.
+
+## STEP-004 — registro de execução
+
+- **Arquivos criados:** `claude/skills/**` (8 skills, 12 arquivos), `claude/agents/*.md` (3), `claude/CLAUDE.md` (vazio, como o original), `modules/claude.sh`
+- **Arquivos modificados:** `tests/test_modules.sh` (+5 testes), `tests/helpers.sh` (`LC_ALL=C` no `snapshot`)
+- **Testes:** `test_common.sh` 20/20; `test_modules.sh` 15/15; shellcheck sem avisos; 8/8 mutações do módulo detectadas (controle 15/15). Detalhes em `REVIEW.md`.
+- **Commit:** não realizado.
+- **Revisão:** RVW-007 — APPROVED. REV-013 (LOW): skill/agent removido ou renomeado no repo deixa link órfão, que nem o uninstall remove → STEP-006. REV-014 (INFO): TEST-010 apaga diretórios vazios antes de comparar → STEP-008 (opcional). P-4 obrigatória antes do STEP-009.
+
+## STEP-005 — registro de execução
+
+- **Arquivos criados:** `claude/profiles/{default,terminal}/settings.json`
+- **Arquivos modificados:** `modules/claude.sh` (settings por perfil), `tests/helpers.sh` (`skip`/SKIP), `tests/test_modules.sh` (+4 testes), `DECISIONS.md` (ADR-007)
+- **Resultado do teste de escrita (P-3):** o Claude Code 2.1.345 grava **através** do link (3 comandos `claude plugin`, ambiente isolado) → link comum, sem contingência (ADR-007). O `/config` interativo não foi exercitado (exige login): confirmar na migração.
+- **Testes:** `test_common.sh` 20/20; `test_modules.sh` 19/19 (18 + 1 SKIP sem `claude`); shellcheck sem avisos; 5/5 mutações detectadas.
+- **Commit:** não realizado.
+- **Revisão:** RVW-008 — CHANGES_REQUESTED. REV-015 (MEDIUM): sem `jq`, TEST-011 é pulado e TEST-016 falha com mensagem enganosa; o `jq` não está na lista de pacotes. REV-016 (INFO): desvio `/config` → `claude plugin` aceito, com confirmação do `/config` no STEP-009.
+- **Correção do RVW-008:** REV-015 corrigido. `jq` substituído por helpers em `python3` (`json_object`, `json_eval`, `require_python3`) + meta-teste TEST-011b. Sem `jq`: 20/20; sem `python3`: 3 SKIP explícitos; 6/6 mutações detectadas.
+- **Revisão da correção:** RVW-009 — APPROVED. Sem apontamentos novos.
+
+## STEP-006 — registro de execução
+
+- **Arquivos criados:** `install.sh`, `tests/test_install.sh`
+- **Arquivos modificados:** `lib/common.sh` (`prune_orphans`, `warn_if_diverged`, `warn_if_not_writable`, resumo), `DECISIONS.md` (ADR-008)
+- **Pendências encaminhadas e tratadas:** REV-010 (dry-run sem permissão), REV-011 (aviso de destino divergente), REV-013 (links órfãos), aviso do `settings.json` no uninstall
+- **Testes:** `test_install.sh` 16/16; `test_common.sh` 20/20; `test_modules.sh` 20/20; shellcheck sem avisos; 18/19 mutações detectadas (a sobrevivente era código morto, removido); dry-run no HOME real sem alterações (29 links, 28 backups, 0 divergentes, 0 erros).
+- **Commit:** não realizado.
+- **Revisão:** RVW-010 — CHANGES_REQUESTED. REV-017 (MEDIUM): `BACKUP_DIR` do ambiente desvia os backups para fora do HOME. REV-018 (LOW): `_DOTFILES_COMMON_LOADED` do ambiente quebra o script. REV-019 (LOW): aviso do settings no `--uninstall --dry-run` diz "foi removido". REV-020 (INFO): `sh install.sh` e verificação sem efeito no teste de `--packages`.
+- **Correção do RVW-010:** REV-017/018 (`unset BACKUP_DIR _DOTFILES_COMMON_LOADED` no `install.sh`), REV-019 (aviso no condicional no dry-run), REV-020 (guarda contra `sh`; teste de ordem dos pacotes sem dry-run). `test_install.sh` 19/19; 5/5 mutações detectadas; dry-run real sem alterações.
+- **Revisão da correção:** RVW-011 — APPROVED. Sem apontamentos novos.
+
+## STEP-007 — registro de execução
+
+- **Arquivos criados:** `packages/apt.txt`, `scripts/install-packages.sh`, `tests/test_packages.sh`, `tests/container/test017_ubuntu.sh`
+- **Arquivos modificados:** `install.sh` (fase `--plugins` depois dos links), `tests/test_install.sh` (script falso distingue as fases), `DECISIONS.md` (ADR-009)
+- **Testes:** `test_packages.sh` 20/20; `test_install.sh` 19/19; `test_common.sh` 20/20; `test_modules.sh` 20/20; shellcheck sem avisos; 12/12 mutações; **TEST-017 em container Ubuntu 24.04: 22/22** (pacotes, TPM, `tmux-wifi`, links, tmux e bash funcionando, idempotência, suítes dentro do container).
+- **O-1:** resolvido para quem usa `--packages` (TPM instalado).
+- **Commit:** não realizado.
+- **Revisão:** RVW-012 — APPROVED. Caminho com `sudo` real validado em container. REV-021 (LOW): `PACKAGES_FILE`/`TPM_REPO` do ambiente passam pelo `install.sh`. REV-022 (LOW): ramo "plugins não instalados por erro nos links" sem teste. Ambos → STEP-008.
+
+## STEP-008 — registro de execução
+
+- **Arquivos criados:** `tests/run.sh`, `tests/test_security.sh`
+- **Arquivos modificados:** `install.sh` (REV-021), `tests/test_packages.sh` (REV-021/022), `tests/test_modules.sh` (REV-012/014, socket), `tests/container/test017_ubuntu.sh` (usa o run.sh), `DECISIONS.md` (ADR-010)
+- **Testes:** `tests/run.sh` rc 0 (shellcheck 14 arquivos + 86 testes em 5 suítes); comportamento do run.sh verificado com 5 cenários de falha; 10/10 mutações; TEST-017 no container com o run.sh: 0 falhas.
+- **Pendências resolvidas:** REV-012, REV-014, REV-021, REV-022, N-1, REV-004 (parte do teste).
+- **Commit:** não realizado.
+- **Revisão:** RVW-013 — APPROVED. REV-023 (LOW): resumo do run.sh esconde SKIP. REV-024 (INFO): erros de leitura silenciados na varredura. REV-025 (LOW): nomes de pasta proibidos em qualquer nível.
+
+## STEP-009 — registro de execução
+
+- **Feito:** `README.md`. REV-023 (o resumo do `run.sh` mostra os testes pulados) e REV-025 (pastas de estado proibidas só na raiz de `claude/` e dos perfis), com teste. `tests/run.sh` rc 0.
+- **P-4 resolvida** (com autorização do usuário): skill e agent de teste linkados em `~/.claude-terminal` foram lidos por uma sessão nova (códigos aleatórios devolvidos). Atalhos de teste removidos em seguida.
+- **Migração aplicada:** `./install.sh` → 29 links, 28 backups, 0 erros, rc 0; 2ª execução com 29 já corretos. Backup em `~/.dotfiles-backup/20261211-110706-982743`, idêntico ao repo nos 28 itens (`*~` preservados no backup).
+- **TEST-018 (parcial):** bash -i carrega o devenv (`claude-alt`, PS1); tmux carrega `~/.tmux.conf` num servidor isolado (o `default` não foi tocado); `claude` (perfil default) executa os 7 comandos `/dev-*`, e um trecho não adivinhável confirma a leitura. `/dev-inexistente` é rejeitado. Agents nos dois perfis.
+- **Observação:** as skills `dev-*` têm `disable-model-invocation: true`, então só aparecem como comandos, não na lista de skills do modelo.
+- **TEST-018 concluído:** `claude-alt` (perfil terminal) executa os 7 comandos `/dev-*`, cada um verificado por um trecho literal não adivinhável da seção "1. Objetivo".
+- **Pendente (manual, do usuário):** mudar uma opção pelo `/config` interativo e confirmar que `~/.claude-terminal/settings.json` continua link e que a mudança aparece no `git diff` (complemento do TEST-016, que já foi aceito via CLI, REV-016). Não feito por mim para não alterar as configurações reais sem autorização.
+- **Revisão:** RVW-014 — APPROVED. REV-026 (INFO): `README.md` do commit inicial sobrescrito sem leitura prévia (sem perda). REV-027 (INFO): evidência por título é fraca em 10/14 casos; mecanismo provado pela P-4.
+- **Commit:** não realizado.
+
+## Bloqueios conhecidos
+
+- REV-023 (LOW): mostrar no resumo do `tests/run.sh` a quantidade de testes pulados (STEP-009 ou posterior).
+- REV-025 (LOW): restringir `sessions/`, `projects/` etc. à raiz de `claude/` e dos perfis no TEST-012.
+- REV-024 (INFO, opcional): falhar quando o grep da varredura não conseguir ler um arquivo.
+
+- REV-021 (LOW): `install.sh` não deve repassar `PACKAGES_FILE`/`TPM_REPO` herdados ao script de pacotes (STEP-008). → **resolvido no STEP-008.**
+- REV-022 (LOW): testar que os plugins não são instalados quando há erro nos links (STEP-008). → **resolvido no STEP-008.**
+
+- REV-017, REV-018, REV-019: corrigidos e aprovados (RVW-011).
+- REV-020 (INFO): guarda contra `sh` e teste corrigidos; falta o README instruir `./install.sh`/`bash install.sh` (STEP-009).
+
+Nenhum. Pendências não bloqueantes:
+
+- P-1: mover `LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN` do `.profile` para o `devenv`? Sem resposta; STEP-003 manteve o escopo (não movido). Pode ser aplicado depois.
+- O-1 (STEP-003): sem TPM (antes do STEP-007), o `run` do TPM no `tmux.conf` falha (127) e o tmux mostra uma mensagem ao iniciar. Preexistente; melhoria opcional com `if-shell`. → **Resolvido no STEP-007** para quem usa `--packages`; sem ele, comportamento idêntico ao da config original.
+- P-2: skills `dev-*` locais como fonte de verdade — assumido "sim" (sem objeção do usuário).
+- P-3: **resolvida no STEP-005** (ADR-007): link preservado pelo CLI. Pendente apenas a confirmação pelo `/config` interativo na migração (STEP-009).
+- Proposta ao `/dev-planning`: reduzir a probabilidade do RISK-001 para `settings.json` (3 → 1); registrar o desvio do TEST-016 (manual → automatizado).
+- P-4 (STEP-004): → **RESOLVIDA no STEP-009** (skill e agent via symlink lidos por sessão nova). Texto original: confirmar que o Claude Code descobre skills (diretório linkado) e agents (arquivo linkado) via symlink.** Validação segura proposta: uma skill de teste linkada em `~/.claude-terminal/skills/` e uma sessão nova do `claude-alt`. **Condição obrigatória para o STEP-009** (RVW-007); fazer com autorização do usuário. Se falhar, a ADR-002 volta ao `/dev-planning`.
+- REV-015 (MEDIUM): corrigido e aprovado (RVW-009).
+- `python3` declarado em `packages/apt.txt` (STEP-007).
+- `--uninstall` deixa o perfil sem `settings.json`: aviso no uninstall feito (STEP-006); falta documentar no README (STEP-009).
+- ~~REV-013 (LOW): limpeza de links órfãos (alvo dentro do repo e inexistente) em `<perfil>/skills/` e `<perfil>/agents/`, na instalação e no `--uninstall` (STEP-006).~~ → tratado no STEP-006 (aprovado, RVW-011)
+- REV-014 (INFO, opcional): no TEST-010, remover só os diretórios esperados com `rmdir` (STEP-008). → **resolvido no STEP-008.**
+- ~~REV-011 (LOW): destacar no `install.sh` (dry-run/resumo) destinos que deixaram de ser link (STEP-006); documentar no README (STEP-009); ampliar o RISK-001 para todos os arquivos linkados (`/dev-planning`).~~ → aviso no install.sh feito no STEP-006 (aprovado, RVW-011); README e RISK-001 ainda pendentes (STEP-009 e `/dev-planning`)
+- REV-012 (LOW): derivar dos próprios arquivos as expectativas dos TEST-008b/c, em vez de aliases fixos (STEP-008). → **resolvido no STEP-008.**
+- ~~REV-010 (INFO, opcional): dry-run avisar sobre falta de permissão (pode entrar no STEP-006).~~ → tratado no STEP-006 (aprovado, RVW-011)
+- REV-004 (INFO): documentar exceções `!` do `.gitignore` em `claude/` (STEP-009) e avaliar teste no STEP-008. → teste feito no STEP-008; falta a documentação (STEP-009).
+- N-1: a varredura de segredos do TEST-012 precisa usar padrões de valor real (ex.: `sk-ant-[A-Za-z0-9_-]{20,}`), pois os padrões genéricos casam com a própria descrição do teste no ROADMAP. Aplicar no STEP-008. → **resolvido no STEP-008.**
+
+## Próxima ação recomendada
+
+1. **Manual (usuário):** confirmar o `/config` num `claude-alt` (o link do `settings.json` deve permanecer e a mudança aparecer no `git diff`).
+2. Recarregar o tmux: `tmux source-file ~/.tmux.conf`.
+3. Decidir o commit (só quando o usuário pedir): todos os arquivos estão não rastreados exceto o `README.md` modificado. Antes, rodar `tests/run.sh`.
+4. Opcional: `/dev-planning` para as propostas pendentes (RISK-001, P-1); `/dev-release` se quiser um fechamento formal.
