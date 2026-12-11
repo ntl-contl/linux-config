@@ -1,6 +1,6 @@
 # ROADMAP — linux-config
 
-- **Status:** `APPROVED` (aprovado pelo usuário em 2026-12-11)
+- **Status:** `APPROVED` (aprovado pelo usuário em 2026-12-11) para STEP-001 a STEP-009. **STEP-010 e REQ-018 (Emenda 2): `APPROVED` pelo usuário em 2026-12-11**.
 - **Data:** 2026-12-11
 - **Repositório:** `git@github.com:ntl-contl/linux-config.git` (privado)
 - **Branch base:** `master`
@@ -72,6 +72,7 @@ Editar um arquivo no `$HOME` passa a ser editar o repositório (symlink), bastan
 | REQ-015 | Scripts passam em `shellcheck` sem avisos e usam `set -euo pipefail`. |
 | REQ-016 | O instalador nunca apaga dados: só move para backup. |
 | REQ-017 | O repositório funciona clonado em qualquer caminho (links resolvidos a partir do diretório do script). |
+| REQ-018 | *(Emenda 2, aprovada)* `install.sh --check` diagnostica, **sem alterar nada**, quais destinos não estão no estado esperado (ausente, link para outro lugar, arquivo comum igual ou diferente do repo, link quebrado, item novo do repo sem link) e sai com código ≠ 0 se houver algum. |
 
 ## 7. Suposições e pendências
 
@@ -286,6 +287,38 @@ Estados de implementação iniciais: todas `PENDING`.
 - **Riscos:** RISK-002, RISK-004.
 - **Resultado:** esta máquina usando o repo como fonte de verdade.
 
+### STEP-010 — `install.sh --check` (diagnóstico somente leitura) *(Emenda 2, aprovada)*
+
+- **Objetivo:** detectar, sem rodar o instalador, destinos que deixaram de ser o link esperado (RISK-001b), principalmente depois de `sed -i` ou de editores que salvam por rename.
+- **Descrição técnica:**
+  - `install.sh --check [--only <módulo>]...`: percorre os mesmos itens que a instalação, chamando `<módulo>_items` com `item()` apontando para um novo `check_item` (contrato de módulo inalterado, ADR-006; ver ADR-011).
+  - `check_item <origem> <destino>` em `lib/common.sh` classifica cada destino sem tocar no disco (sem `mkdir`, `mv`, `ln`, `rm`; não cria `~/.dotfiles-backup/`):
+    | Estado | Condição | Mensagem sugere |
+    |---|---|---|
+    | `OK` | symlink para a origem | (nada) |
+    | `AUSENTE` | destino não existe | `./install.sh` |
+    | `LINK_OUTRO` | symlink para outro alvo (inclui outro clone) | `./install.sh` (o link vai para o backup) |
+    | `QUEBRADO` | symlink cujo alvo não existe | `./install.sh` |
+    | `ARQUIVO_IGUAL` | arquivo/diretório comum com o mesmo conteúdo da origem (mesmo critério do `warn_if_diverged`, ignorando `*~`) | `./install.sh` (sem perda) |
+    | `ARQUIVO_DIFERENTE` | arquivo/diretório comum que difere da origem | copie as mudanças para o repo (`diff -r <origem> <destino>`) e depois `./install.sh` |
+    | `ERRO` | origem inexistente, destino fora do HOME etc. (mesmas validações do `link_item`) | corrigir o módulo |
+  - Também reporta **órfãos**: links nos diretórios de destino que apontam para dentro do repo e cujo alvo não existe (mesmo critério do `prune_orphans`, sem remover). Itens novos no repo (skill/agent nova sem link) aparecem como `AUSENTE`, porque os módulos já enumeram o repo.
+  - Resumo no fim (contagem por estado) e códigos de saída: `0` tudo `OK`; `1` há divergência ou erro; `2` uso inválido. `--check` com `--uninstall` ou `--packages` → `2`; `--dry-run` junto é aceito e não muda nada (já é somente leitura).
+  - Reutiliza `_normalize`, `_is_inside`, e a função de comparação hoje embutida em `warn_if_diverged`, extraída para um helper comum (refatoração mínima, coberta pelos testes existentes).
+- **Arquivos:** `install.sh` (flag, ajuda, ramo do `--check`), `lib/common.sh` (`check_item`, contadores, resumo, helper de comparação), `tests/test_common.sh`, `tests/test_install.sh`, `README.md` (seção "Verificar o estado").
+- **Dependências:** STEP-006 (aprovado), STEP-008 (aprovado).
+- **Requisitos:** REQ-018 (reforça REQ-002, REQ-016; trata RISK-001b).
+- **Critérios de aceitação:**
+  1. Em HOME temporário recém-instalado, `--check` retorna 0 e reporta todos como `OK`.
+  2. Para cada estado (`AUSENTE`, `LINK_OUTRO`, `QUEBRADO`, `ARQUIVO_IGUAL`, `ARQUIVO_DIFERENTE`, órfão, `ERRO`), `--check` retorna 1 com o estado e o arquivo corretos na saída.
+  3. `--check` não altera nada: o snapshot do HOME (caminho, tipo, alvo e hash) é idêntico antes e depois, e `~/.dotfiles-backup/` não é criado.
+  4. `--only` restringe os módulos; `--check --uninstall` e `--check --packages` retornam 2.
+  5. Nesta máquina, após a migração: `./install.sh --check` retorna 0 com 29 `OK`; depois de simular um `sed -i` num arquivo de **cópia** do HOME de teste (nunca no HOME real), retorna 1 apontando o arquivo.
+  6. `tests/run.sh` retorna 0 (shellcheck e todas as suítes).
+- **Testes:** TEST-019 a TEST-022.
+- **Riscos:** RISK-007 (novo); reduz a exposição ao RISK-001b.
+- **Resultado:** o usuário descobre divergência de links em segundos, sem arriscar o HOME.
+
 ### Matriz de rastreabilidade
 
 | Requisito | Etapas | Testes |
@@ -307,6 +340,7 @@ Estados de implementação iniciais: todas `PENDING`.
 | REQ-015 | 008 | TEST-015 |
 | REQ-016 | 002 | TEST-002 |
 | REQ-017 | 002, 006 | TEST-013 |
+| REQ-018 | 010 | TEST-019, 020, 021, 022 |
 
 ## 12. Estratégia de testes
 
@@ -332,6 +366,10 @@ Testes automatizados em bash puro (`tests/run.sh`), sempre com `HOME` temporári
 | TEST-016 | Manual | Claude grava settings via `/config` | Link preservado ou contingência aplicada (evidência registrada) |
 | TEST-017 | Manual | Máquina/container Ubuntu limpo | `--packages` instala pacotes, TPM e `tmux-wifi` |
 | TEST-018 | Manual | Migração desta máquina | Novo terminal, tmux, `claude` e `claude-alt` funcionam; skills `dev-*` listadas nos dois perfis |
+| TEST-019 | Integração | `--check` em instalação íntegra | rc 0; todos os itens `OK`; contagem igual ao número de links criados |
+| TEST-020 | Integração | `--check` por estado (`AUSENTE`, `LINK_OUTRO`, `QUEBRADO`, `ARQUIVO_IGUAL`, `ARQUIVO_DIFERENTE`, órfão, `ERRO`) | rc 1; cada caso aparece com o estado e o caminho corretos; `*~` ignorados na comparação; arquivo editado com `sed -i` é `ARQUIVO_DIFERENTE` |
+| TEST-021 | Segurança | `--check` somente leitura | Snapshot do HOME idêntico antes/depois; `~/.dotfiles-backup/` inexistente; nenhuma chamada a `mv`, `ln`, `rm`, `mkdir` (verificável com stubs no PATH) |
+| TEST-022 | Funcional | Argumentos do `--check` | `--only` restringe; `--check --uninstall` e `--check --packages` → rc 2; `--dry-run` aceito; `sh install.sh --check` mostra a guarda do bash |
 
 ## 13. Riscos e mitigação
 
@@ -344,6 +382,7 @@ Testes automatizados em bash puro (`tests/run.sh`), sempre com `HOME` temporári
 | RISK-004 | `.bashrc`/`.devenv` falham em máquina sem NVM/Go/emacs, ou com skel diferente | COMPATIBILITY | 2 | 2 | 4 | LOW | Aceitar/mitigar: trechos já condicionais; TEST-008 em HOME limpo. |
 | RISK-005 | Pacote ausente no repositório apt da distro-alvo (ex.: `zoxide` em versões antigas) | INFRASTRUCTURE | 2 | 2 | 4 | LOW | Mitigar: instalar pacote a pacote e reportar falhas sem abortar o resto. |
 | RISK-006 | Edição feita num perfil afeta o outro (fonte única) | OPERATIONAL | 2 | 1 | 2 | LOW | Aceito por decisão (ADR-003); `settings.json` continua separado. |
+| RISK-007 | *(Emenda 2)* `--check` classifica errado (falso OK esconde divergência; falso alarme gera ruído) ou, por defeito, altera o HOME | OPERATIONAL | 2 | 3 | 6 | MEDIUM | Reutilizar o critério de comparação já testado (`warn_if_diverged`); TEST-020 cobre cada estado e TEST-021 prova a ausência de escrita; mutações no critério de comparação na revisão. |
 
 ### Emenda 1 — Reclassificação do RISK-001 (2026-12-11, a pedido do usuário)
 
@@ -359,6 +398,12 @@ Justificativa dos valores:
 - **001a: probabilidade 3 → 2, e não 1** como propunha o STEP-005: o `/config` interativo ainda não foi exercitado (só o CLI). Ao confirmá-lo, cai para 1.
 - **001b: probabilidade 3**: `sed -i` e editores atômicos são de uso comum; é o risco que ainda merece atenção. Vale para todos os arquivos, não só o `settings.json`.
 - Referências a "RISK-001" em STEP-005 e P-3 passam a significar RISK-001a.
+
+### Emenda 2 — STEP-010 `install.sh --check` (2026-12-11, **aprovada pelo usuário**)
+
+Proposta a pedido do usuário e aprovada por ele em 2026-12-11. Acrescenta REQ-018, STEP-010, TEST-019 a TEST-022 e RISK-007. Não altera STEP-001 a STEP-009 nem o que já foi aprovado e liberado (`v0.1.0`). Liberada para `/dev-code STEP-010`.
+
+Efeito esperado no RISK-001b: a detecção deixa de depender de rodar o instalador (a probabilidade de a divergência passar despercebida cai), mas a reclassificação formal só deve ser feita depois da revisão do STEP-010.
 
 ## 14. Critérios gerais de conclusão
 

@@ -339,3 +339,37 @@ O STEP-008 pede um `tests/run.sh` que prove que "nenhum teste escreve fora do HO
 - Os testes de integração do `install.sh --packages` passam a usar o `packages/apt.txt` real, com o `dpkg-query` falso considerando todos os pacotes ausentes. Não dependem do conteúdo da lista.
 - O TEST-017 (container) passou a chamar o `tests/run.sh`.
 - Shellcheck ausente gera SKIP no `run.sh`, não falha. Ele está em `packages/apt.txt`.
+
+---
+
+## ADR-011 — `--check` como modo do `install.sh` que reutiliza o contrato de módulo
+
+- **Status:** ACCEPTED (aprovada pelo usuário em 2026-12-11, com a Emenda 2 do roadmap)
+- **Data:** 2026-12-11
+- **Etapa:** STEP-010 (planejada)
+
+### Contexto
+
+O RISK-001b (ferramentas que substituem arquivos linkados por arquivos comuns) só é detectado quando o usuário roda o `install.sh`, que já avisa sobre o destino divergente (REV-011). O usuário quer verificar o estado sem arriscar alterações.
+
+### Problema
+
+Como diagnosticar o estado dos 29 destinos sem alterar o HOME, sem duplicar a lista de itens dos módulos e sem criar uma segunda fonte de verdade.
+
+### Alternativas
+
+1. **Modo `--check` no `install.sh`, trocando o `item()` por um `check_item` (escolhida).** Os módulos continuam declarando `item <origem> <destino>` (ADR-006); nada muda neles. Uma única enumeração para instalar, desinstalar e verificar.
+2. Script separado (`scripts/check.sh`) com lista própria: duplica os módulos e diverge deles.
+3. Usar `--dry-run`: já existe, mas imprime ações de instalação (ruído), conta backups e não dá código de saída diferente de 0 quando há divergência; não substitui um diagnóstico.
+4. Hook automático (shell, cron ou git hook) rodando o check: fora do pedido, adiciona comportamento implícito; pode ser acrescentado depois, em cima do `--check`.
+
+### Decisão
+
+Implementar `install.sh --check` como a alternativa 1: somente leitura, com estados nomeados, resumo e código de saída `0`/`1`/`2`. A comparação de conteúdo hoje em `warn_if_diverged` vira um helper comum usado pelos dois. Sem execução automática.
+
+### Consequências
+
+- (+) Uma única fonte de itens; itens novos dos módulos são verificados sem trabalho extra.
+- (+) Útil em CI local (`./install.sh --check && echo ok`) e antes de commitar.
+- (−) Refatoração pequena em `lib/common.sh` (helper de comparação), coberta pelos testes do `warn_if_diverged`.
+- (−) Continua sendo detecção sob demanda, não contínua (hook automático fica como evolução).

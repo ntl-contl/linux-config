@@ -17,6 +17,7 @@
 | STEP-007 | Bootstrap de pacotes (apt + TPM) | APPROVED | 006 |
 | STEP-008 | Testes automatizados e lint | APPROVED | 002 (evolui junto) |
 | STEP-009 | README e migração desta máquina | APPROVED | 006, 007, 008 |
+| STEP-010 | `install.sh --check` (diagnóstico somente leitura) | PENDING | 006, 008 |
 
 ## STEP-001 — registro de execução
 
@@ -150,7 +151,6 @@ Nenhum. Pendências não bloqueantes:
 
 ## Próxima ação recomendada
 
-1. **Manual (usuário):** confirmar o `/config` num `claude-alt` (o link do `settings.json` deve permanecer e a mudança aparecer no `git diff`).
-2. Recarregar o tmux: `tmux source-file ~/.tmux.conf`.
-3. Decidir o commit (só quando o usuário pedir): todos os arquivos estão não rastreados exceto o `README.md` modificado. Antes, rodar `tests/run.sh`.
-4. RISK-001 reclassificado (Emenda 1), confirmada pelo usuário em 2026-12-11. Opcional: decidir sobre o `install.sh --check` (STEP-010) para detectar destinos que deixaram de ser link sem rodar o instalador.
+1. `/dev-code STEP-010` (Emenda 2 aprovada pelo usuário em 2026-12-11; ADR-011 `ACCEPTED`).
+2. **Manual (usuário):** confirmar o `/config` num `claude-alt`; recarregar o tmux (`tmux source-file ~/.tmux.conf`).
+3. Commit e push só quando o usuário pedir.
