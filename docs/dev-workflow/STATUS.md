@@ -111,6 +111,12 @@
 - **Revisão:** RVW-014 — APPROVED. REV-026 (INFO): `README.md` do commit inicial sobrescrito sem leitura prévia (sem perda). REV-027 (INFO): evidência por título é fraca em 10/14 casos; mecanismo provado pela P-4.
 - **Commit:** não realizado.
 
+## Release v0.1.0 (proposta)
+
+- **Estado:** `READY` (não autorizada). Commit `6d9521d` == `origin/master`. Detalhes em `RELEASE.md`; changelog em `CHANGELOG.md`.
+- **Validação:** `tests/run.sh` num clone limpo rc 0 (86 testes + shellcheck); TEST-017 em container Ubuntu 24.04: 0 falhas.
+- **Condições recomendadas:** confirmar o `/config` (manual); `/dev-review` do commit `6d9521d` (opcional); decidir sobre a tag `v0.1.0` (só com autorização do usuário).
+
 ## Bloqueios conhecidos
 
 - REV-023 (LOW): mostrar no resumo do `tests/run.sh` a quantidade de testes pulados (STEP-009 ou posterior).
