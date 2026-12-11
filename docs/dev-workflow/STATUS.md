@@ -187,11 +187,11 @@ Nenhum. Pendências não bloqueantes:
 - **Estado:** `READY` (não autorizada). Detalhes em `RELEASE.md`; changelog em `CHANGELOG.md` (`0.2.1`, proposta).
 - **Escopo:** STEP-011 (REV-030, REV-032) e REV-033. Fora: REV-034 (INFO).
 - **Validação:** `tests/run.sh` rc 0 (104 testes); cópia limpa sem `.git`; container Ubuntu 24.04 sem falhas; `--check` no HOME real 29 `OK`.
-- **Ressalva:** o commit de referência ainda não existe (STEP-011 e esta preparação sem commit).
+- **Commit de referência:** o apontado pela tag `v0.2.1`.
 
 ## Próxima ação recomendada
 
-0. Quando o usuário pedir: commit do STEP-011 e da preparação, tag `v0.2.1` e push. Depois do commit, preencher o commit de referência no `RELEASE.md`.
+0. Release v0.2.1 commitada, tagueada e enviada a pedido do usuário; registrar `DEPLOYED` quando ele pedir.
 1. Release v0.2.0 concluída. Este registro de `DEPLOYED` só entra no repositório num próximo commit, quando o usuário pedir.
 2. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
 3. Opcional: REV-030 e REV-032 (INFO) numa próxima etapa.

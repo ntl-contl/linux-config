@@ -2,7 +2,7 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico (0.x).
 
-## [0.2.1] - 2026-12-11 (proposta; ainda sem tag)
+## [0.2.1] - 2026-12-11
 
 ### Fixed
 - `install.sh --check`: um destino que não pode ser lido deixa de aparecer como `ARQUIVO_DIFERENTE` (com a dica de copiar para o repo) e passa a ser `ERRO` ("não foi possível ler…") (REV-030).

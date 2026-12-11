@@ -11,7 +11,7 @@
 | Versão proposta | `v0.2.1` (SemVer 0.x, PATCH: correção de falsos-OK do `--check`, sem funcionalidade nova) |
 | Branch | `master` |
 | Base | `v0.2.0` (`722fe7b`); `origin/master` em `79a2e36` |
-| Commit de referência | **ainda não existe**: o STEP-011, o REV-033 e esta preparação estão na árvore de trabalho, sem commit. Preencher com o hash do commit da release depois que o usuário pedir o commit |
+| Commit de referência | o commit apontado pela tag `v0.2.1` (`git rev-parse v0.2.1^{commit}`); contém o STEP-011, o REV-033 e esta preparação |
 | Destino | máquinas Linux pessoais via `git clone`/`git pull` + `./install.sh`. Sem ambiente produtivo |
 
 ## 2. Escopo
@@ -83,7 +83,7 @@ Não se aplica a serviços. Sinal de problema: `./install.sh --check` com rc 1 o
 
 ## 12. Parecer
 
-**READY**, com a ressalva de que o commit de referência ainda não existe. Código, revisões e testes estão consistentes com a árvore de trabalho validada. `READY` não é autorização: o commit do STEP-011 e desta preparação, a tag `v0.2.1` e o push dependem do usuário.
+**READY**. Código, revisões e testes estão consistentes com a árvore de trabalho validada. `READY` não é autorização: o commit do STEP-011 e desta preparação, a tag `v0.2.1` e o push dependem do usuário.
 
 ---
 
