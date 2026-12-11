@@ -337,12 +337,28 @@ Testes automatizados em bash puro (`tests/run.sh`), sempre com `HOME` temporári
 
 | ID | Risco | Cat. | P | I | Pont. | Nível | Tratamento |
 |---|---|---|---|---|---|---|---|
-| RISK-001 | Claude Code substitui `settings.json` (ou outros arquivos linkados) por arquivo comum ao gravar (escrita atômica via rename), desfazendo o link e divergindo do repo | COMPATIBILITY | 3 | 3 | 9 | MEDIUM | Mitigar: link por item, não do diretório; TEST-016 valida no STEP-005. Contingência: modo cópia para `settings.json` + `--pull-settings`. |
+| RISK-001a | Claude Code substitui o `settings.json` linkado por arquivo comum ao gravar (escrita atômica via rename), desfazendo o link e divergindo do repo *(parte do RISK-001 original; ver Emenda 1)* | COMPATIBILITY | 2 | 2 | 4 | LOW | Mitigar: link por item; TEST-016 roda a cada `tests/run.sh` e detecta a quebra (ADR-007). Contingência (não aplicada): modo cópia + `--pull-settings`. Passa a P=1 (2, LOW) quando o `/config` interativo for confirmado. |
+| RISK-001b | Ferramentas externas (`sed -i`, editores com salvamento atômico) substituem **outros arquivos linkados** (`tmux.conf`, `bashrc`, `devenv`, `CLAUDE.md`, skills e agents) por arquivos comuns; o HOME diverge do repo sem aviso até a próxima execução do `install.sh` *(ampliação do RISK-001; REV-011)* | OPERATIONAL | 3 | 2 | 6 | MEDIUM | Mitigar: aviso de destino que deixou de ser link no `install.sh` (STEP-006), README (STEP-009). A edição não se perde (vai para `~/.dotfiles-backup/`). Risco residual: a detecção só ocorre ao rodar o `install.sh`. Opção avaliada e **não incluída**: `install.sh --check` (STEP-010), a decidir pelo usuário. |
 | RISK-002 | Instalador sobrescreve/perde configuração existente | DATA | 2 | 4 | 8 | MEDIUM | Mitigar: só move para backup (REQ-016), `--dry-run`, testes em HOME temporário. Contingência: restaurar de `~/.dotfiles-backup/`. |
 | RISK-003 | Segredo ou estado de sessão commitado (repo é privado, mas o histórico é permanente) | SECURITY | 2 | 4 | 8 | MEDIUM | Evitar: lista explícita do que é versionado, `.gitignore`, TEST-012. Contingência: rotacionar credencial e reescrever histórico. |
 | RISK-004 | `.bashrc`/`.devenv` falham em máquina sem NVM/Go/emacs, ou com skel diferente | COMPATIBILITY | 2 | 2 | 4 | LOW | Aceitar/mitigar: trechos já condicionais; TEST-008 em HOME limpo. |
 | RISK-005 | Pacote ausente no repositório apt da distro-alvo (ex.: `zoxide` em versões antigas) | INFRASTRUCTURE | 2 | 2 | 4 | LOW | Mitigar: instalar pacote a pacote e reportar falhas sem abortar o resto. |
 | RISK-006 | Edição feita num perfil afeta o outro (fonte única) | OPERATIONAL | 2 | 1 | 2 | LOW | Aceito por decisão (ADR-003); `settings.json` continua separado. |
+
+### Emenda 1 — Reclassificação do RISK-001 (2026-12-11, a pedido do usuário)
+
+Estado do roadmap: continua `APPROVED`; somente esta tabela de riscos mudou. **Confirmada pelo usuário em 2026-12-11.**
+
+| Antes | Depois | Evidência |
+|---|---|---|
+| RISK-001: P=3, I=3, 9, MEDIUM (settings.json **e** outros arquivos) | **RISK-001a** (settings.json): P=2, I=2, 4, LOW. **RISK-001b** (demais linkados): P=3, I=2, 6, MEDIUM | ADR-007: o CLI do Claude Code 2.1.345 grava **através** do link (3 comandos, ambiente isolado) e um `claude` falso com rename atômico faz o TEST-016 falhar, então a quebra seria detectada. RVW-014: depois da migração real e de várias sessões do Claude, os dois `settings.json` seguem links e iguais ao backup. REV-011/RVW-006: o `install.sh` avisa destinos que deixaram de ser link, e o README documenta. A edição divergente nunca se perde (backup) |
+
+Justificativa dos valores:
+
+- **Impacto 3 → 2** (ambos): o pior caso é divergência de configuração, sem perda de dados (backup e git preservam tudo) e com detecção por aviso; antes da migração havia dúvida sobre a perda de configuração.
+- **001a: probabilidade 3 → 2, e não 1** como propunha o STEP-005: o `/config` interativo ainda não foi exercitado (só o CLI). Ao confirmá-lo, cai para 1.
+- **001b: probabilidade 3**: `sed -i` e editores atômicos são de uso comum; é o risco que ainda merece atenção. Vale para todos os arquivos, não só o `settings.json`.
+- Referências a "RISK-001" em STEP-005 e P-3 passam a significar RISK-001a.
 
 ## 14. Critérios gerais de conclusão
 

@@ -135,7 +135,7 @@ Nenhum. Pendências não bloqueantes:
 - O-1 (STEP-003): sem TPM (antes do STEP-007), o `run` do TPM no `tmux.conf` falha (127) e o tmux mostra uma mensagem ao iniciar. Preexistente; melhoria opcional com `if-shell`. → **Resolvido no STEP-007** para quem usa `--packages`; sem ele, comportamento idêntico ao da config original.
 - P-2: skills `dev-*` locais como fonte de verdade — assumido "sim" (sem objeção do usuário).
 - P-3: **resolvida no STEP-005** (ADR-007): link preservado pelo CLI. Pendente apenas a confirmação pelo `/config` interativo na migração (STEP-009).
-- Proposta ao `/dev-planning`: reduzir a probabilidade do RISK-001 para `settings.json` (3 → 1); registrar o desvio do TEST-016 (manual → automatizado).
+- Proposta ao `/dev-planning`: reduzir a probabilidade do RISK-001 para `settings.json` (3 → 1); registrar o desvio do TEST-016 (manual → automatizado). → **atendida pela Emenda 1 do ROADMAP (2026-12-11):** RISK-001a (settings) P=2, I=2, LOW; RISK-001b (demais linkados) P=3, I=2, MEDIUM. O desvio do TEST-016 (CLI em vez de `/config`) continua registrado no REV-016/ADR-007.
 - P-4 (STEP-004): → **RESOLVIDA no STEP-009** (skill e agent via symlink lidos por sessão nova). Texto original: confirmar que o Claude Code descobre skills (diretório linkado) e agents (arquivo linkado) via symlink.** Validação segura proposta: uma skill de teste linkada em `~/.claude-terminal/skills/` e uma sessão nova do `claude-alt`. **Condição obrigatória para o STEP-009** (RVW-007); fazer com autorização do usuário. Se falhar, a ADR-002 volta ao `/dev-planning`.
 - REV-015 (MEDIUM): corrigido e aprovado (RVW-009).
 - `python3` declarado em `packages/apt.txt` (STEP-007).
@@ -153,4 +153,4 @@ Nenhum. Pendências não bloqueantes:
 1. **Manual (usuário):** confirmar o `/config` num `claude-alt` (o link do `settings.json` deve permanecer e a mudança aparecer no `git diff`).
 2. Recarregar o tmux: `tmux source-file ~/.tmux.conf`.
 3. Decidir o commit (só quando o usuário pedir): todos os arquivos estão não rastreados exceto o `README.md` modificado. Antes, rodar `tests/run.sh`.
-4. Opcional: `/dev-planning` para as propostas pendentes (RISK-001, P-1); `/dev-release` se quiser um fechamento formal.
+4. RISK-001 reclassificado (Emenda 1), confirmada pelo usuário em 2026-12-11. Opcional: decidir sobre o `install.sh --check` (STEP-010) para detectar destinos que deixaram de ser link sem rodar o instalador.
