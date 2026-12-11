@@ -2,7 +2,7 @@
 
 - **Planejamento:** `APPROVED` (aprovado pelo usuário em 2026-12-11)
 - **Atualizado em:** 2026-12-11
-- **Etapa atual:** STEP-009 — `APPROVED` (RVW-014). Todas as etapas (001–009) aprovadas
+- **Etapa atual:** STEP-010 — `APPROVED` (RVW-016). Todas as etapas (001–010) aprovadas
 
 ## Etapas previstas
 
@@ -17,7 +17,7 @@
 | STEP-007 | Bootstrap de pacotes (apt + TPM) | APPROVED | 006 |
 | STEP-008 | Testes automatizados e lint | APPROVED | 002 (evolui junto) |
 | STEP-009 | README e migração desta máquina | APPROVED | 006, 007, 008 |
-| STEP-010 | `install.sh --check` (diagnóstico somente leitura) | PENDING | 006, 008 |
+| STEP-010 | `install.sh --check` (diagnóstico somente leitura) | APPROVED | 006, 008 |
 
 ## STEP-001 — registro de execução
 
@@ -118,6 +118,17 @@
 - **Validação:** `tests/run.sh` num clone limpo rc 0 (86 testes + shellcheck); TEST-017 em container Ubuntu 24.04: 0 falhas.
 - **Condições recomendadas:** confirmar o `/config` (manual); `/dev-review` do commit `6d9521d` (opcional); decidir sobre a tag `v0.1.0` (só com autorização do usuário).
 
+## STEP-010 — registro de execução
+
+- **Arquivos modificados:** `lib/common.sh`, `install.sh`, `tests/test_common.sh`, `tests/test_install.sh`, `README.md`. Nenhum arquivo novo.
+- **Testes:** `tests/run.sh` rc 0 (97 testes + shellcheck); `--check` no HOME real: 29 OK, rc 0, sem alterar nada; 12/12 mutações detectadas.
+- **Fora desta execução:** TEST-017 em container não reexecutado.
+- **Revisão:** RVW-015 — CHANGES_REQUESTED. REV-028 (MEDIUM): TEST-020 depende do `git status` do repo (falha com edição não commitada em `tmux/`/`bash/`; vácuo sem `.git`). REV-029 (LOW): `AUSENTE` indica `./install.sh` quando um ancestral do destino é arquivo (instalação falharia). REV-030 (INFO): destino ilegível vira `ARQUIVO_DIFERENTE`. REV-031 (LOW): problemas do `--check` saem pelo stderr.
+- **Correção da RVW-015:** REV-028 (teste sem `git`; vale com edição não commitada e sem `.git`), REV-029 (ancestral que é arquivo → `ERRO`) e REV-031 (estados no stdout) corrigidos, com testes e mutações detectadas; REV-030 (INFO) não tratado. `tests/run.sh` rc 0 (98 testes + shellcheck).
+- **Incidente:** a sonda P4 da revisão alterou por alguns minutos a permissão de `claude/skills/dev-code` (restaurada para 775; ver REVIEW.md).
+- **Revisão final:** RVW-016 — APPROVED. REV-028, REV-029 e REV-031 resolvidos. Novo: REV-032 (INFO, `--check` não vê ancestral sem permissão de escrita); REV-030 (INFO) permanece. TEST-017 reexecutado no container: 0 falhas.
+- **Commit:** não realizado.
+
 ## Bloqueios conhecidos
 
 - REV-023 (LOW): mostrar no resumo do `tests/run.sh` a quantidade de testes pulados (STEP-009 ou posterior).
@@ -151,6 +162,7 @@ Nenhum. Pendências não bloqueantes:
 
 ## Próxima ação recomendada
 
-1. `/dev-code STEP-010` (Emenda 2 aprovada pelo usuário em 2026-12-11; ADR-011 `ACCEPTED`).
-2. **Manual (usuário):** confirmar o `/config` num `claude-alt`; recarregar o tmux (`tmux source-file ~/.tmux.conf`).
-3. Commit e push só quando o usuário pedir.
+1. Commit das mudanças do STEP-010 (código, testes, README, docs) quando o usuário pedir; depois, o push.
+2. `/dev-planning`: reclassificar o RISK-001b e preparar a próxima versão (CHANGELOG com `Unreleased`/`0.2.0`).
+3. **Manual (usuário):** confirmar o `/config` num `claude-alt` (RISK-001a); recarregar o tmux (`tmux source-file ~/.tmux.conf`).
+4. Coautoria: decisão do usuário sobre reescrever os 5 commits publicados (exige `git push --force`).

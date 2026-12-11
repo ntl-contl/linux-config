@@ -2,7 +2,7 @@
 #
 # install.sh — instala os dotfiles deste repositório como symlinks no HOME.
 #
-# Uso: ./install.sh [--dry-run] [--packages] [--only <módulo>]... [--uninstall]
+# Uso: ./install.sh [--dry-run] [--packages] [--only <módulo>]... [--uninstall | --check]
 #
 # Funciona a partir de qualquer caminho de clone (REQ-017): os links
 # apontam para o diretório onde este script está. Nunca apaga dados:
@@ -34,9 +34,13 @@ Opções:
                     e, depois dos links, os plugins do tmux
   --uninstall       remove os links que apontam para este repositório
                     (os backups ficam em ~/.dotfiles-backup/)
+  --check           diagnóstico somente leitura: mostra os destinos que não
+                    são o link esperado (ausente, outro link, quebrado, arquivo
+                    igual ou diferente do repo, órfão); sai com 1 se houver algum
   -h, --help        mostra esta ajuda
 
-Códigos de saída: 0 sucesso; 1 houve erros; 2 uso inválido.
+Códigos de saída: 0 sucesso; 1 houve erros (com --check: itens fora do esperado);
+2 uso inválido.
 EOF
 }
 
@@ -59,6 +63,7 @@ is_module() {
 DRY_RUN=0
 UNINSTALL=0
 PACKAGES=0
+CHECK=0
 SELECTED=()
 
 add_module() {
@@ -73,6 +78,7 @@ while [[ $# -gt 0 ]]; do
         --dry-run)   DRY_RUN=1 ;;
         --uninstall) UNINSTALL=1 ;;
         --packages)  PACKAGES=1 ;;
+        --check)     CHECK=1 ;;
         --only)
             [[ $# -ge 2 && -n "$2" ]] || usage_error "--only exige um módulo"
             add_module "$2"
@@ -86,6 +92,9 @@ done
 
 if [[ "${UNINSTALL}" -eq 1 && "${PACKAGES}" -eq 1 ]]; then
     usage_error "--packages não pode ser usado com --uninstall"
+fi
+if [[ "${CHECK}" -eq 1 && ( "${UNINSTALL}" -eq 1 || "${PACKAGES}" -eq 1 ) ]]; then
+    usage_error "--check não pode ser usado com --uninstall nem --packages"
 fi
 if [[ ${#SELECTED[@]} -eq 0 ]]; then
     SELECTED=("${MODULES[@]}")
@@ -161,7 +170,16 @@ uninstall_item() {
     fi
 }
 
-if [[ "${UNINSTALL}" -eq 1 ]]; then
+# Diagnóstico: só classifica, nunca altera (ADR-011).
+check_item_registered() {
+    DEST_DIRS["$(dirname -- "$2")"]=1
+    check_item "$1" "$2" || true
+}
+
+if [[ "${CHECK}" -eq 1 ]]; then
+    item() { check_item_registered "$@"; }
+    action="verificando"
+elif [[ "${UNINSTALL}" -eq 1 ]]; then
     item() { uninstall_item "$@"; }
     action="desinstalando"
 else
@@ -176,6 +194,14 @@ for m in "${SELECTED[@]}"; do
     log_info "módulo ${m}"
     "${m}_items"
 done
+
+if [[ "${CHECK}" -eq 1 ]]; then
+    for d in "${!DEST_DIRS[@]}"; do
+        check_orphans "${d}" || true
+    done
+    print_check_summary
+    if [[ "$(check_problem_count)" -eq 0 && "${COUNT_ERRORS}" -eq 0 ]]; then exit 0; else exit 1; fi
+fi
 
 for d in "${!DEST_DIRS[@]}"; do
     prune_orphans "${d}" || true

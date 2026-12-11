@@ -55,10 +55,11 @@ e, depois dos links, instala os plugins declarados no `tmux.conf`.
 --only <módulo>   limita a um módulo; pode repetir (tmux bash claude)
 --packages        pacotes apt, TPM e plugins do tmux
 --uninstall       remove os links que apontam para este repositório
+--check           diagnóstico somente leitura (veja "Verificar o estado")
 ```
 
 Códigos de saída: `0` sucesso, `1` houve erros (os outros itens seguem
-sendo processados), `2` uso inválido.
+sendo processados; com `--check`, itens fora do esperado), `2` uso inválido.
 
 ## Backups e como desfazer
 
@@ -73,6 +74,31 @@ sendo processados), `2` uso inválido.
 - Rodar o `install.sh` de novo é seguro: o que já está certo é mantido,
   e links para skills/agents removidos do repo são limpos.
 
+## Verificar o estado
+
+```bash
+./install.sh --check               # todos os módulos
+./install.sh --check --only claude # só um módulo
+```
+
+Somente leitura: não cria links, não move nada e não cria
+`~/.dotfiles-backup/`. Mostra cada destino e sai com `0` se todos
+estiverem certos ou `1` se algum não estiver. Os estados saem pelo stdout
+(`./install.sh --check | grep -v '\[ok\]'` mostra só os problemas); só os `ERRO`
+vão para o stderr. Use depois de editar
+arquivos com `sed -i` ou antes de commitar.
+
+| Estado | Significado | O que fazer |
+|---|---|---|
+| `OK` | link para o repo | nada |
+| `AUSENTE` | não existe (inclui skill/agent novo no repo) | `./install.sh` |
+| `LINK_OUTRO` | link para outro lugar (por exemplo, outro clone) | `./install.sh` (o link vai para o backup) |
+| `QUEBRADO` | link cujo alvo não existe | `./install.sh` |
+| `ARQUIVO_IGUAL` | virou arquivo comum, mas é igual ao repo | `./install.sh` (sem perda) |
+| `ARQUIVO_DIFERENTE` | virou arquivo comum e **difere** do repo | copie as mudanças para o repo (`diff -r <repo> <HOME>`) e depois `./install.sh` |
+| `ORFAO` | link para algo que não existe mais no repo | `./install.sh` remove |
+| `ERRO` | origem ou destino inválido, ou um ancestral do destino é um arquivo (não dá para criar o link) | corrigir o módulo ou mover o arquivo do caminho |
+
 ## Editando as configurações
 
 - Edite pelo caminho de sempre (`~/.tmux.conf`, `~/.devenv`…) ou direto
@@ -80,7 +106,8 @@ sendo processados), `2` uso inválido.
 - **Cuidado com ferramentas que substituem o arquivo** em vez de
   editá-lo (`sed -i`, alguns editores com "salvar atômico"): elas trocam
   o link por um arquivo comum e o repo deixa de receber as mudanças. O
-  `install.sh` avisa quando um destino virou arquivo e diverge do repo;
+  `install.sh` avisa quando um destino virou arquivo e diverge do repo, e
+  o `--check` mostra isso sem alterar nada;
   nesse caso, copie as mudanças para o repo e rode o `install.sh` (o
   arquivo vai para o backup e o link volta).
 - O Claude Code grava o `settings.json` **através** do link (verificado

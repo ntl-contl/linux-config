@@ -355,6 +355,140 @@ t_rev020_sh() {
 }
 
 # ----------------------------------------------------------------------
+# --check (STEP-010)
+# ----------------------------------------------------------------------
+
+# Número de itens que os módulos declaram para este HOME.
+expected_count() { expected_pairs "${REPO_ROOT}" | wc -l; }
+# Valor de uma linha do resumo do --check ("  ESTADO:   N").
+check_value() { sed -n "s/^  $1: *\([0-9]*\)\$/\1/p" "${SANDBOX}/out"; }
+
+t019_check_instalacao_integra() {
+    install
+    assert_eq "${RC}" 0 "instalação"
+    install --check
+    assert_eq "${RC}" 0 "código de saída do --check ($(err))"
+    assert_eq "$(check_value OK)" "$(expected_count)" "itens OK"
+    local st
+    for st in AUSENTE LINK_OUTRO QUEBRADO ARQUIVO_IGUAL ARQUIVO_DIFERENTE ORFAO ERRO; do
+        assert_eq "$(check_value "${st}")" 0 "${st}"
+    done
+    [[ -z "$(err)" ]] || fail "--check íntegro não deveria emitir avisos: $(err)"
+}
+
+# Hash dos arquivos de origem que o cenário poderia atingir (REV-028): não
+# depende do git, então vale com edições não commitadas e fora de um clone.
+repo_sources_snapshot() { snapshot "${REPO_ROOT}/tmux"; snapshot "${REPO_ROOT}/bash"; snapshot "${REPO_ROOT}/claude"; }
+
+t020_check_cenarios_reais() {
+    local repo_before; repo_before="$(repo_sources_snapshot)"
+    install
+    # sed -i troca o link por um arquivo comum (RISK-001b): com mudança e sem.
+    sed -i '$a # editado' "${HOME}/.tmux.conf"
+    sed -i 's/zzz-nao-existe//' "${HOME}/.devenv"
+    # link retirado, link para outro lugar, link quebrado e órfão
+    rm "${HOME}/.claude/skills/dev-code"
+    ln -sfn "${SANDBOX}/outro" "${HOME}/.bashrc"; : > "${SANDBOX}/outro"
+    ln -sfn "${SANDBOX}/nada" "${HOME}/.claude/agents/security-auditor.md"
+    ln -s "${REPO_ROOT}/claude/skills/removida" "${HOME}/.claude/skills/velha"
+    install --check
+    assert_eq "${RC}" 1 "código de saída"
+    local total; total="$(expected_count)"
+    # REV-031: os estados saem no stdout (úteis em pipeline); o stderr fica para erros reais
+    assert_eq "$(err)" "" "stderr sem ERRO"
+    assert_eq "$(check_value ARQUIVO_DIFERENTE)" 1 "diferente"
+    assert_eq "$(check_value ARQUIVO_IGUAL)" 1 "igual"
+    assert_eq "$(check_value AUSENTE)" 1 "ausente"
+    assert_eq "$(check_value LINK_OUTRO)" 1 "link para outro lugar"
+    assert_eq "$(check_value QUEBRADO)" 1 "quebrado"
+    assert_eq "$(check_value ORFAO)" 1 "órfão"
+    assert_eq "$(check_value OK)" "$((total - 5))" "OK"
+    grep -E "ARQUIVO_DIFERENTE +${HOME}/.tmux.conf" "${SANDBOX}/out" >/dev/null || fail "tmux.conf: $(out)"
+    grep -E "ARQUIVO_IGUAL +${HOME}/.devenv" "${SANDBOX}/out" >/dev/null || fail ".devenv: $(out)"
+    grep -E "AUSENTE +${HOME}/.claude/skills/dev-code" "${SANDBOX}/out" >/dev/null || fail "skill: $(out)"
+    grep -E "LINK_OUTRO +${HOME}/.bashrc" "${SANDBOX}/out" >/dev/null || fail ".bashrc: $(out)"
+    grep -E "QUEBRADO +${HOME}/.claude/agents/security-auditor.md" "${SANDBOX}/out" >/dev/null || fail "agent: $(out)"
+    grep -E "ORFAO +${HOME}/.claude/skills/velha" "${SANDBOX}/out" >/dev/null || fail "órfão: $(out)"
+    # o repositório real nunca é alterado pelo sed -i do HOME
+    assert_eq "$(repo_sources_snapshot)" "${repo_before}" "arquivos de origem do repositório"
+}
+
+t020b_check_home_vazio_e_item_novo() {
+    install --check
+    assert_eq "${RC}" 1 "código de saída"
+    assert_eq "$(check_value AUSENTE)" "$(expected_count)" "tudo ausente"
+    # item novo no repositório (cópia): aparece como AUSENTE sem tocar nos módulos
+    local repo="${SANDBOX}/repo"
+    copy_repo "${repo}"
+    (cd "${SANDBOX}" && "${repo}/install.sh") >/dev/null 2>&1
+    mkdir "${repo}/claude/skills/nova"; printf '# nova\n' > "${repo}/claude/skills/nova/SKILL.md"
+    RC=0; (cd "${SANDBOX}" && "${repo}/install.sh" --check) >"${SANDBOX}/out" 2>"${SANDBOX}/err" || RC=$?
+    assert_eq "${RC}" 1 "código de saída com skill nova"
+    grep -E "AUSENTE +${HOME}/.claude/skills/nova" "${SANDBOX}/out" >/dev/null || fail "skill nova: $(out)"
+    assert_eq "$(check_value AUSENTE)" 2 "uma skill nova x 2 perfis"
+}
+
+# REV-029: ancestral do destino que é arquivo comum → ERRO (o instalador falharia).
+t020c_check_ancestral_arquivo() {
+    printf 'não sou diretório\n' > "${HOME}/.claude-terminal"
+    install --check --only claude
+    assert_eq "${RC}" 1 "código de saída do --check"
+    local n; n="$(expected_pairs "${REPO_ROOT}" claude | grep -c -- "-> ${HOME}/.claude-terminal/")"
+    assert_eq "$(check_value ERRO)" "${n}" "itens do perfil terminal em ERRO"
+    assert_eq "$(check_value AUSENTE)" "$(( $(expected_pairs "${REPO_ROOT}" claude | wc -l) - n ))" "só o perfil sem problema fica AUSENTE"
+    grep -q 'não é um diretório' "${SANDBOX}/err" || fail "mensagem do ERRO: $(err)"
+    [[ "$(cat "${HOME}/.claude-terminal")" == "não sou diretório" ]] || fail "o --check alterou o arquivo"
+    # consistência: o instalador de fato falha nesse estado
+    install --only claude
+    assert_eq "${RC}" 1 "o install.sh falha no mesmo estado que o --check marcou como ERRO"
+}
+
+t021_check_somente_leitura() {
+    install
+    sed -i '$a # editado' "${HOME}/.tmux.conf"
+    rm "${HOME}/.claude/skills/dev-code"
+    ln -s "${REPO_ROOT}/claude/skills/removida" "${HOME}/.claude/skills/velha"
+    # mv/ln/rm/mkdir/cp que registram a chamada e falham: o --check não pode usá-los.
+    local stubs="${SANDBOX}/stubs" c
+    mkdir -p "${stubs}"
+    for c in mv ln rm mkdir cp rmdir touch install; do
+        printf '#!/usr/bin/env bash\necho "%s $*" >> "%s/calls"\nexit 99\n' "${c}" "${SANDBOX}" > "${stubs}/${c}"
+        chmod +x "${stubs}/${c}"
+    done
+    local before after
+    before="$(snapshot "${HOME}")"
+    PATH="${stubs}:${PATH}" install --check
+    after="$(snapshot "${HOME}")"
+    assert_eq "${RC}" 1 "código de saída"
+    assert_eq "${after}" "${before}" "HOME antes e depois do --check"
+    [[ ! -e "${SANDBOX}/calls" ]] || fail "--check chamou comandos que alteram o disco: $(cat "${SANDBOX}/calls")"
+    # a instalação em HOME vazio não gera backup; o --check também não pode criar o diretório
+    [[ ! -e "${HOME}/.dotfiles-backup" ]] || fail "o --check criou ${HOME}/.dotfiles-backup"
+}
+
+t022_check_argumentos() {
+    local args
+    for args in "--check --uninstall" "--check --packages" "--uninstall --check"; do
+        # shellcheck disable=SC2086  # args dividido de propósito
+        install ${args}
+        assert_eq "${RC}" 2 "código de saída de '${args}'"
+        grep -q '^Uso:' "${SANDBOX}/err" || fail "'${args}': uso não mostrado"
+    done
+    install
+    install --check --dry-run
+    assert_eq "${RC}" 0 "--check --dry-run"
+    install --check --only tmux
+    assert_eq "${RC}" 0 "--check --only tmux"
+    assert_eq "$(check_value OK)" 1 "só o tmux foi verificado"
+    install --check --only claude
+    assert_eq "$(check_value OK)" "$(expected_pairs "${REPO_ROOT}" claude | wc -l)" "só o claude foi verificado"
+    command -v sh >/dev/null || skip "sh não disponível"
+    RC=0; (cd "${SANDBOX}" && sh "${INSTALL}" --check) >"${SANDBOX}/out" 2>"${SANDBOX}/err" || RC=$?
+    assert_eq "${RC}" 2 "sh install.sh --check"
+    grep -q 'execute com bash' "${SANDBOX}/err" || fail "guarda do bash: $(err)"
+}
+
+# ----------------------------------------------------------------------
 
 run_test "--help"                                         t_help
 run_test "uso inválido → código 2"                        t_uso_invalido
@@ -375,5 +509,11 @@ run_test "erro parcial não interrompe"                    t_erro_parcial_contin
 run_test "REV-017/018 ambiente ignorado"                 t_rev017_ambiente_ignorado
 run_test "REV-019 --uninstall --dry-run"                 t_rev019_uninstall_dry_run
 run_test "REV-020 sh install.sh"                         t_rev020_sh
+run_test "TEST-019 check: instalação íntegra"            t019_check_instalacao_integra
+run_test "TEST-020 check: cenários reais (sed -i etc.)"   t020_check_cenarios_reais
+run_test "TEST-020 check: HOME vazio e item novo"         t020b_check_home_vazio_e_item_novo
+run_test "REV-029 check: ancestral é arquivo → ERRO"      t020c_check_ancestral_arquivo
+run_test "TEST-021 check é somente leitura"               t021_check_somente_leitura
+run_test "TEST-022 check: argumentos"                     t022_check_argumentos
 
 finish_tests

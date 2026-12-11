@@ -1642,3 +1642,214 @@ Critérios de aceitação:
 #### Parecer final
 
 **APPROVED.** Os critérios do STEP-009 estão verificados por evidência própria. A máquina está migrada e consistente, e o README bate com o comportamento real. Restam a confirmação manual do `/config` e os pontos informativos acima, todos não bloqueantes.
+
+---
+
+## STEP-010 — `install.sh --check` (diagnóstico somente leitura)
+
+- **Status da etapa:** APPROVED
+- **Revisão:** RVW-015 — CHANGES_REQUESTED (REV-028 a REV-031); RVW-016 — APPROVED (REV-032 INFO)
+- **Requisitos:** REQ-018 (Emenda 2; reforça REQ-002 e REQ-016; trata o RISK-001b; RISK-007; ADR-011)
+
+### Alterações
+
+| Arquivo | Conteúdo |
+|---|---|
+| `lib/common.sh` | `content_matches` (extraído do `warn_if_diverged`, que o reutiliza); `_is_repo_orphan` (critério único de órfão, usado pelo `prune_orphans` e pelo `check_orphans`); `check_item` (7 estados, sem `mkdir/mv/ln/rm`), `check_orphans`, `check_problem_count`, `print_check_summary`; contadores `CHECK_COUNT` |
+| `install.sh` | flag `--check`, ajuda, incompatibilidade com `--uninstall`/`--packages` (rc 2), ramo do diagnóstico (itens → órfãos → resumo → rc 0/1) antes do prune |
+| `tests/test_common.sh` | +6 testes (estados de arquivo e diretório, erros, órfãos e prune com o mesmo critério, não escreve, `content_matches`) |
+| `tests/test_install.sh` | +5 testes (TEST-019 a TEST-022: instalação íntegra, cenários reais com `sed -i`, HOME vazio e skill nova, somente leitura com stubs, argumentos) |
+| `README.md` | seção "Verificar o estado" com a tabela de estados e o que fazer |
+
+### Testes executados
+
+| Comando | Resultado |
+|---|---|
+| `tests/run.sh` (shellcheck 14 arquivos + 5 suítes) | rc 0: common 26, install 24, modules 20, packages 22, security 5 (97 testes, 0 falhas) |
+| `./install.sh --check` no HOME real | rc 0; 29 OK, demais estados 0 |
+| Somente leitura no HOME real | snapshot de `~/.dotfiles-backup`, `~`, skills e agents idêntico antes/depois |
+| Mutações (cópia do repo, controle 26/24) | **12/12 detectadas**: `content_matches` sempre casa; sem `-x '*~'`; qualquer link é OK; QUEBRADO vira LINK_OUTRO; `--check` cria diretório; rc sempre 0; `--check --uninstall` aceito; `check_orphans` remove o link; AUSENTE não contado; tipos diferentes casam; órfão sem a checagem do repo; `--check` ignora órfãos. A mutação 1 também derrubou os testes do aviso de divergência (REV-011), o que cobre a refatoração |
+| Container (TEST-017) | **não reexecutado** nesta etapa (rede e minutos); a suíte nova roda no `run.sh` que ele chama |
+
+Critérios de aceitação (ROADMAP):
+
+| # | Critério | Evidência | Resultado |
+|---|---|---|---|
+| 1 | HOME recém-instalado: rc 0 e tudo OK | TEST-019 | PASS |
+| 2 | Cada estado reportado com rc 1 | TEST-020 (lib e integração) | PASS |
+| 3 | Não altera nada; não cria `~/.dotfiles-backup/` | TEST-021: snapshot, stubs de `mv/ln/rm/mkdir/cp/…` que falham e registram, ausência do diretório | PASS |
+| 4 | `--only`; `--check --uninstall/--packages` → 2 | TEST-022 | PASS |
+| 5 | Esta máquina: rc 0 com 29 OK; `sed -i` apontado | HOME real: 29 OK; o `sed -i` foi simulado em HOME de teste (TEST-020), nunca no real | PASS |
+| 6 | `tests/run.sh` rc 0 | acima | PASS |
+
+### Pontos de atenção para o revisor
+
+- A saída dos problemas vai para o **stderr** (`log_warn`, convenção da lib); os `OK` e o resumo vão para o stdout. Quem canaliza só o stdout não vê os problemas, mas vê o resumo e o código de saída.
+- O estado `ERRO` incrementa `COUNT_ERRORS` e conta no total de problemas; origem de módulo inexistente vira `ERRO`, não `AUSENTE`.
+- `ARQUIVO_IGUAL` usa o mesmo critério do `warn_if_diverged` (ignora `*~`); um arquivo que difere só em permissões (por exemplo `chmod`) é considerado igual.
+- Links com alvo **relativo** igual à origem não são reconhecidos como `OK` (o instalador sempre cria links absolutos); aparecem como `LINK_OUTRO`.
+- Efeito colateral aceito: refatoração de `warn_if_diverged` e `prune_orphans` (comportamento preservado; cobertos por REV-011/REV-013 e pelas mutações).
+- A reclassificação formal do RISK-001b deve esperar a revisão.
+
+---
+
+### RVW-015 — Parecer da revisão do STEP-010 (2026-12-11)
+
+**Escopo:** `lib/common.sh` (`content_matches`, `_is_repo_orphan`, `check_item`, `check_orphans`, `check_problem_count`, `print_check_summary`), `install.sh` (`--check`), `tests/test_common.sh`, `tests/test_install.sh`, README. REQ-018; TEST-019 a TEST-022; RISK-007; ADR-011.
+
+**Limitação de independência:** mesma sessão de agente da implementação. Compensado com sondas de borda que a implementação não exercitou. Agentes especializados não foram acionados.
+
+#### Testes executados pelo revisor
+
+| Verificação | Resultado |
+|---|---|
+| `shellcheck -x` em todos os `.sh` | sem avisos |
+| `tests/run.sh` | rc 0 (common 26, install 24, modules 20, packages 22, security 5) |
+| `./install.sh --check` no HOME real | rc 0; `~/.dotfiles-backup` intacto |
+| P1: pai do destino é arquivo (`~/.claude-terminal` arquivo) | `--check` rc 1 com 26 `AUSENTE` e 0 erros; o `./install.sh` que ele recomenda termina com **13 erros** → REV-029 |
+| P2: edição **não commitada** em `bash/devenv` (cópia do repo) + `test_install.sh` | **falha**: "TEST-020 cenários reais: o repo foi alterado" (23 passaram, 1 falhou) → REV-028 |
+| P3: cópia sem `.git` | o mesmo teste passa por vácuo (`git status` falha e é silenciado) → REV-028 |
+| P4: diretório de destino sem permissão de leitura | classificado `ARQUIVO_DIFERENTE` com instrução de `diff`/copiar → REV-030 |
+
+#### Verificação de requisitos e critérios
+
+| Critério | Evidência | Resultado |
+|---|---|---|
+| 1. HOME instalado: rc 0, tudo OK | TEST-019; HOME real: 29 OK | PASS |
+| 2. Cada estado, rc 1 | TEST-020 (lib e integração); estados conferidos nas sondas | PASS |
+| 3. Não altera nada; sem `~/.dotfiles-backup/` | TEST-021 (snapshot, stubs falhando) + sonda no HOME real; mutações `mkdir` e `rm` detectadas | PASS |
+| 4. `--only`; `--check --uninstall/--packages` → 2 | TEST-022 | PASS |
+| 5. Esta máquina rc 0 com 29 OK | confirmado | PASS |
+| 6. `tests/run.sh` rc 0 | confirmado, **mas** depende de a árvore estar limpa em `tmux/` e `bash/` (REV-028) | PASS com defeito de teste |
+
+#### Apontamentos
+
+**REV-028 — TEST-020 depende do estado do repositório (git) e é vácuo sem `.git`**
+
+- Categoria: TEST
+- Severidade: **MEDIUM**
+- Local: `tests/test_install.sh`, `t020_check_cenarios_reais` (última asserção: `git -C "${REPO_ROOT}" status --porcelain tmux bash`)
+- Evidência: P2 e P3. Com qualquer edição não commitada em `tmux/` ou `bash/`, o teste falha mesmo com o código correto. Sem `.git`, `git status` falha e o `2>/dev/null` faz a asserção passar sem verificar nada.
+- Impacto: editar o `tmux.conf`, o `bashrc` ou o `devenv` e rodar `tests/run.sh` antes de commitar é exatamente o fluxo normal deste repositório (o README o recomenda). Nesse fluxo a suíte fica vermelha sem defeito real; e fora do git a asserção deixa de proteger. Fere o critério "testes sem dependência de estado externo" e repete a classe do REV-015.
+- Recomendação: não usar o git. Calcular um hash dos arquivos de origem que o teste poderia atingir (`tmux/`, `bash/`, `claude/`) antes e depois e comparar (por exemplo `snapshot "${REPO_ROOT}/tmux"`), ou, melhor, rodar o cenário numa cópia do repo (`copy_repo`). Teste de regressão: o mesmo teste com uma edição não commitada deve continuar passando.
+
+**REV-029 — `--check` indica `./install.sh` para destinos que a instalação não conseguiria criar**
+
+- Categoria: FUNCTIONAL
+- Severidade: LOW
+- Local: `lib/common.sh`, `check_item` (ramo `AUSENTE`)
+- Evidência: P1. Quando algum ancestral do destino existe e não é diretório (arquivo comum), o `--check` mostra `AUSENTE … rode ./install.sh` e o instalador falha com 13 erros.
+- Impacto: baixo (situação rara), mas a dica leva a uma execução que falha. É o tipo de "falso OK de tratamento" que o RISK-007 antecipa.
+- Recomendação: em `AUSENTE`, subir pelos ancestrais até o primeiro existente e, se ele não for diretório, reportar `ERRO` ("ancestral não é diretório"). Teste: `~/.claude-terminal` como arquivo → `ERRO`, rc 1.
+
+**REV-030 — Destino ilegível é classificado como `ARQUIVO_DIFERENTE`**
+
+- Categoria: FUNCTIONAL
+- Severidade: INFO
+- Local: `lib/common.sh`, `content_matches`
+- Evidência: P4. `diff`/`cmp` retornam 2 (erro de leitura) e o código os trata como "difere".
+- Impacto: dica enganosa (copiar mudanças do repo), em caso raro.
+- Recomendação (opcional): distinguir o status 2 e reportar `ERRO` de leitura.
+
+**REV-031 — Problemas do `--check` saem pelo stderr**
+
+- Categoria: UX
+- Severidade: LOW
+- Local: `lib/common.sh`, `_check_report` (usa `log_warn`)
+- Evidência: apontado pela implementação. `./install.sh --check | grep -v OK` ou `| less` não mostram nenhum problema, só os `OK` e o resumo.
+- Impacto: num comando de diagnóstico, os problemas são a saída principal; o uso em pipeline engana (o código de saída segue correto).
+- Recomendação: em `--check`, imprimir os estados no stdout (por exemplo, uma variante de `log_warn` para stdout), mantendo erros reais (`ERRO`) no stderr. Ajustar os testes que leem `err`.
+
+#### Arquitetura, segurança e performance
+
+- Arquitetura: a decisão da ADR-011 se sustenta. Uma única enumeração de itens, contrato dos módulos intacto, helpers de comparação e de órfão compartilhados com o instalador (a refatoração está coberta: a mutação do `content_matches` derruba também os testes REV-011).
+- Segurança: o `--check` só imprime caminhos, não lê conteúdo além do `diff`/`cmp`, e as mutações de escrita (`mkdir`, `rm`) foram detectadas pelos testes e verificadas no HOME real. Sem achados.
+- Performance: 29 destinos e poucos diretórios, tempo desprezível.
+
+#### Riscos residuais
+
+- RISK-007: mitigado (12 mutações detectadas, somente leitura provado). Os pontos REV-029/030 são os falsos-OK que restam.
+- RISK-001b: a reclassificação fica para depois da aprovação do STEP-010.
+- TEST-017 em container não foi reexecutado após esta etapa (a suíte nova roda via `run.sh`).
+
+#### Incidente durante a revisão
+
+A sonda P4 aplicou `chmod 000` num caminho de um HOME de teste que era um **link** para `claude/skills/dev-code` do repositório real; o `chmod` seguiu o link e o diretório real ficou sem permissões por alguns minutos (as skills dos dois perfis apontam para ele). Detectado pelo aviso do `git status`, restaurado para `775` (igual aos diretórios vizinhos) e revalidado (`tests/run.sh` rc 0; conteúdo idêntico em `~/.claude-terminal`). Nenhum conteúdo foi alterado. Lição: sondas de permissão devem usar cópias, nunca links para o repositório.
+
+#### Parecer final
+
+**CHANGES_REQUESTED.** A funcionalidade está correta e bem testada, e os 6 critérios de aceitação foram verificados. Porém o REV-028 (MEDIUM) torna `tests/run.sh` vermelho sempre que há edição não commitada em `tmux/` ou `bash/`, o fluxo normal de uso do repositório. Corrija o REV-028 e, de preferência, REV-029 e REV-031; REV-030 é opcional. Depois, nova revisão.
+
+---
+
+### Correção da RVW-015 (STEP-010, 2026-12-11)
+
+| Apontamento | Correção | Evidência |
+|---|---|---|
+| **REV-028** (MEDIUM) | `t020_check_cenarios_reais` deixa de usar `git status`; compara o snapshot (caminho, tipo, alvo e hash) de `tmux/`, `bash/` e `claude/` antes e depois (`repo_sources_snapshot`) | Sondas que reprovaram repetidas: cópia com edições não commitadas em `bash/devenv` e `tmux/tmux.conf` → 25/25; cópia sem `.git` → 25/25 (e agora a asserção não é vácua). Mutação: `sed -i --follow-symlinks` no cenário (escreve no repo) → o teste **falha** |
+| **REV-029** (LOW) | `check_item`: no ramo `AUSENTE`, sobe até o primeiro ancestral existente; se não for diretório (arquivo comum ou link quebrado), reporta `ERRO` ("não pode ser criado: … não é um diretório"), rc 1 | `t020c_check_erros` (+2 casos e o caso de ancestral criável, que continua `AUSENTE`) e `t020c_check_ancestral_arquivo` (integração; também confirma que o `install.sh` falha no mesmo estado). Mutações: sem a checagem e `-d`→`-e` detectadas |
+| **REV-031** (LOW) | `_check_report` imprime os estados no stdout; só `ERRO` (via `_fail`) vai ao stderr. README atualizado | Teste de integração: stdout com os estados e stderr vazio (sem `ERRO`). Mutação (estados de volta ao stderr) detectada. No HOME real: 29 `[ok]` no stdout, stderr vazio |
+| REV-030 (INFO) | não tratado (opcional) | — |
+
+Verificações: `shellcheck` sem avisos; `tests/run.sh` rc 0 (common 26, install 25, modules 20, packages 22, security 5 = 98 testes); `./install.sh --check` no HOME real rc 0 com 29 `OK`, backups intactos; `claude/skills/dev-code` com `775`.
+
+Pontos de atenção para a nova revisão:
+- O estado `ERRO` por ancestral conta em `COUNT_ERRORS` e no total de problemas, como os outros `ERRO`.
+- A mensagem de `ERRO` sai no stderr (via `_fail`) e o estado é contado em `CHECK_COUNT[ERRO]`; o resumo (stdout) mostra a contagem.
+- O ROADMAP/ADR-011 não mencionam fluxos de saída nem o ancestral; a descrição do estado `ERRO` no STEP-010 ("origem inexistente, destino fora do HOME etc.") continua válida e o caso novo é um "etc.".
+
+---
+
+### RVW-016 — Reavaliação do STEP-010 após as correções (2026-12-11)
+
+**Escopo:** correções de REV-028, REV-029 e REV-031 (`tests/test_install.sh`, `tests/test_common.sh`, `lib/common.sh`, README) e regressão do que já estava aprovado. REQ-018; TEST-019 a TEST-022; RISK-007; ADR-011.
+
+**Limitação de independência:** mesma sessão de agente da implementação. Compensado com sondas novas, todas em **cópias** do repositório e em HOME de teste (consequência do incidente da RVW-015). Agentes especializados não foram acionados.
+
+#### Testes executados pelo revisor
+
+| Verificação | Resultado |
+|---|---|
+| `shellcheck -x` em todos os `.sh` | sem avisos |
+| `tests/run.sh` | rc 0: common 26, install 25, modules 20, packages 22, security 5 (98 testes) |
+| REV-028: cópia com edição **não commitada** em `bash/devenv`; cópia **sem `.git`** | `test_install.sh` 25/25 nas duas |
+| REV-029: HOME vazio; `~/.claude` como link para diretório válido; `~/.claude` em loop de links | ancestrais criáveis e links para diretório continuam `AUSENTE` (ERRO=0); o loop vira `ERRO` (13), como esperado |
+| REV-031: `./install.sh --check --only tmux \| grep AUSENTE` e bytes no stderr | os estados aparecem no pipeline; stderr com 0 bytes |
+| Regressão do `install.sh` (refatoração de `warn_if_diverged`/`prune_orphans`) | 2ª execução: 0 criados, 29 corretos; as suítes REV-011/REV-013 passam |
+| Repo antes e depois das sondas e dos testes (arquivos, tamanhos, permissões, datas) | idêntico; `claude/skills/dev-code` com `775` |
+| TEST-017 (container `ubuntu:24.04` limpo, root) com a suíte nova | 0 falhas; repo do host intacto |
+
+#### Verificação dos apontamentos da RVW-015
+
+| Apontamento | Resultado |
+|---|---|
+| REV-028 (MEDIUM) | **Resolvido.** O teste não depende mais do git, passa com edição não commitada e sem `.git`, e a asserção deixou de ser vácua (a mutação que escreve no repo é detectada, conforme a implementação; a verificação independente foi feita com as duas sondas de cópia acima) |
+| REV-029 (LOW) | **Resolvido.** Ancestral que é arquivo ou link quebrado/em loop → `ERRO`; ancestral criável → `AUSENTE`; o teste de integração confirma que o `install.sh` falha no mesmo estado |
+| REV-031 (LOW) | **Resolvido.** Estados no stdout, `ERRO` no stderr; README coerente |
+| REV-030 (INFO) | Não tratado (opcional); permanece como observação |
+
+#### Apontamentos novos
+
+**REV-032 — `--check` não detecta ancestral sem permissão de escrita**
+
+- Categoria: FUNCTIONAL
+- Severidade: INFO
+- Local: `lib/common.sh`, `check_item` (ramo `AUSENTE`)
+- Evidência: com `~/.claude` em `chmod 500`, o `--check` reporta 26 `AUSENTE` e 0 `ERRO`, mas o instalador não conseguiria criar os links.
+- Impacto: baixo. O `install.sh --dry-run` já avisa falta de permissão (REV-010), e o caso é raro num HOME próprio.
+- Recomendação (opcional): reaproveitar `warn_if_not_writable`-style (`-w` no ancestral) e reportar `ERRO`. O mesmo vale para REV-030 (destino ilegível).
+
+#### Arquitetura, segurança e performance
+
+- Sem mudança desde a RVW-015: uma única enumeração de itens (ADR-011), helpers compartilhados, `--check` somente leitura (provado por snapshot, stubs e pelo HOME real), saída só com caminhos. Sem achados de segurança ou performance.
+
+#### Riscos residuais
+
+- RISK-007: mitigado. Restam como falsos-OK raros os REV-030 e REV-032 (INFO).
+- RISK-001b: com o STEP-010 aprovado, a detecção passa a ser sob demanda e de baixo custo. A reclassificação formal fica para o `/dev-planning` (sugestão: P=3 → 2, resultando em 4, LOW, se o usuário passar a usar `--check` antes de commitar; a decisão é do usuário).
+- Pendências manuais do usuário: confirmar o `/config` (RISK-001a) e recarregar o tmux.
+- A versão `v0.1.0` não inclui o `--check`: ele entra na próxima versão (CHANGELOG ainda sem a seção `Unreleased`).
+
+#### Parecer final
+
+**APPROVED.** As três correções foram verificadas de forma independente, a funcionalidade atende aos 6 critérios e não há regressões. REV-030 e REV-032 são INFO e não bloqueiam.

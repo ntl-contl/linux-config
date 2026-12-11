@@ -365,6 +365,129 @@ t_rev009_destino_contem_repo() {
 }
 
 # ----------------------------------------------------------------------
+# --check (STEP-010): check_item / check_orphans / content_matches
+# ----------------------------------------------------------------------
+
+# check_state <origem> <destino> <estado esperado>: executa o check_item
+# (no shell atual, para preservar os contadores) e confirma que só o estado
+# esperado foi contado e que ele aparece na saída com o caminho do destino.
+check_state() {
+    local st
+    for st in "${!CHECK_COUNT[@]}"; do CHECK_COUNT[$st]=0; done
+    check_item "$1" "$2" >"${SANDBOX}/ck" 2>&1 || true
+    assert_eq "${CHECK_COUNT[$3]}" 1 "estado $3 para $2"
+    assert_eq "$(check_problem_count)" "$([[ "$3" == OK ]] && echo 0 || echo 1)" "total de problemas para $2"
+    grep -qF -- "$3" "${SANDBOX}/ck" || fail "estado $3 ausente da saída: $(cat "${SANDBOX}/ck")"
+}
+
+t020_check_estados_de_arquivo() {
+    load_lib
+    local src="${REPO_DIR}/tmux/tmux.conf" d="${HOME}/d"
+    mkdir -p "${d}"
+    ln -s "${src}" "${d}/ok"
+    check_state "${src}" "${d}/ok" OK
+    check_state "${src}" "${d}/nao-existe" AUSENTE
+    printf 'outro\n' > "${SANDBOX}/outro"; ln -s "${SANDBOX}/outro" "${d}/outro"
+    check_state "${src}" "${d}/outro" LINK_OUTRO
+    ln -s "${SANDBOX}/some" "${d}/quebrado"
+    check_state "${src}" "${d}/quebrado" QUEBRADO
+    cp "${src}" "${d}/igual"
+    check_state "${src}" "${d}/igual" ARQUIVO_IGUAL
+    { cat "${src}"; printf '# local\n'; } > "${d}/diferente"
+    check_state "${src}" "${d}/diferente" ARQUIVO_DIFERENTE
+}
+
+t020b_check_estados_de_diretorio() {
+    load_lib
+    local src="${REPO_DIR}/claude/skills/demo" d="${HOME}/sk"
+    mkdir -p "${d}"
+    cp -r "${src}" "${d}/igual"
+    printf 'backup do editor\n' > "${d}/igual/SKILL.md~"      # *~ é ignorado
+    check_state "${src}" "${d}/igual" ARQUIVO_IGUAL
+    cp -r "${src}" "${d}/diferente"
+    printf 'mudança\n' >> "${d}/diferente/SKILL.md"
+    check_state "${src}" "${d}/diferente" ARQUIVO_DIFERENTE
+    cp -r "${src}" "${d}/extra"
+    printf 'novo\n' > "${d}/extra/outro.md"                    # arquivo a mais (sem ~)
+    check_state "${src}" "${d}/extra" ARQUIVO_DIFERENTE
+    printf 'x\n' > "${d}/arquivo"                              # tipo diferente (arquivo x diretório)
+    check_state "${src}" "${d}/arquivo" ARQUIVO_DIFERENTE
+}
+
+t020c_check_erros() {
+    load_lib
+    local st
+    for st in "${!CHECK_COUNT[@]}"; do CHECK_COUNT[$st]=0; done
+    COUNT_ERRORS=0
+    check_item "${REPO_DIR}/tmux/nao-existe" "${HOME}/x" >/dev/null 2>&1 && fail "origem inexistente aceita"
+    check_item "${SANDBOX}/fora" "${HOME}/x" >/dev/null 2>&1 && fail "origem fora do repo aceita"
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${SANDBOX}/fora-do-home" >/dev/null 2>&1 && fail "destino fora do HOME aceito"
+    check_item relativo "${HOME}/x" >/dev/null 2>&1 && fail "caminho relativo aceito"
+    ln -s "${REPO_DIR}/tmux" "${HOME}/dirlink"                  # diretório pai aponta para dentro do repo
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/dirlink/x" >/dev/null 2>&1 && fail "pai dentro do repo aceito"
+    # REV-029: ancestral que é arquivo comum, ou link quebrado, impede a criação do destino
+    printf 'x\n' > "${HOME}/arquivo-no-caminho"
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/arquivo-no-caminho/sub/x" >/dev/null 2>&1 && fail "ancestral arquivo aceito"
+    ln -s "${SANDBOX}/inexistente" "${HOME}/link-quebrado"
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/link-quebrado/x" >/dev/null 2>&1 && fail "ancestral link quebrado aceito"
+    # ancestral ausente mas criável continua AUSENTE (não é erro)
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${HOME}/a/b/c/x" >/dev/null 2>&1 || fail "ancestral criável virou erro"
+    assert_eq "${CHECK_COUNT[AUSENTE]}" 1 "ancestral criável é AUSENTE"
+    assert_eq "${CHECK_COUNT[ERRO]}" 7 "erros contados"
+    assert_eq "${COUNT_ERRORS}" 7 "COUNT_ERRORS"
+}
+
+t020d_check_orfaos() {
+    load_lib
+    local d="${HOME}/skills" st
+    mkdir -p "${d}"
+    ln -s "${REPO_DIR}/claude/skills/removida" "${d}/orfao"      # alvo no repo, inexistente
+    ln -s "${SANDBOX}/inexistente" "${d}/quebrado-de-outro"       # fora do repo: não é nosso
+    ln -s "relativo/inexistente" "${d}/relativo"                  # alvo relativo: ignorado
+    ln -s "${REPO_DIR}/claude/skills/demo" "${d}/valido"          # link bom
+    for st in "${!CHECK_COUNT[@]}"; do CHECK_COUNT[$st]=0; done
+    check_orphans "${d}" >"${SANDBOX}/ck" 2>&1
+    assert_eq "${CHECK_COUNT[ORFAO]}" 1 "órfãos"
+    grep -qF "${d}/orfao" "${SANDBOX}/ck" || fail "órfão não reportado: $(cat "${SANDBOX}/ck")"
+    [[ -L "${d}/orfao" ]] || fail "check_orphans removeu o link (deve ser somente leitura)"
+    # o prune continua usando o mesmo critério
+    prune_orphans "${d}" >/dev/null
+    [[ ! -L "${d}/orfao" && -L "${d}/quebrado-de-outro" && -L "${d}/relativo" && -L "${d}/valido" ]] || fail "prune_orphans mudou de critério"
+}
+
+t020e_check_nao_escreve_nada() {
+    load_lib
+    local d="${HOME}/d"
+    mkdir -p "${d}"
+    ln -s "${REPO_DIR}/tmux/tmux.conf" "${d}/ok"
+    cp "${REPO_DIR}/tmux/tmux.conf" "${d}/igual"
+    ln -s "${SANDBOX}/some" "${d}/quebrado"
+    ln -s "${REPO_DIR}/claude/skills/removida" "${d}/orfao"
+    local before after
+    before="$(snapshot "${HOME}")"
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${d}/ok" >/dev/null 2>&1 || true
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${d}/igual" >/dev/null 2>&1 || true
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${d}/quebrado" >/dev/null 2>&1 || true
+    check_item "${REPO_DIR}/tmux/tmux.conf" "${d}/novo" >/dev/null 2>&1 || true
+    check_orphans "${d}" >/dev/null 2>&1 || true
+    after="$(snapshot "${HOME}")"
+    assert_eq "${after}" "${before}" "HOME após check_item/check_orphans"
+    [[ ! -e "${HOME}/.dotfiles-backup" ]] || fail "check criou o diretório de backup"
+}
+
+t_content_matches() {
+    load_lib
+    local a="${SANDBOX}/a" b="${SANDBOX}/b"
+    printf 'x\n' > "${a}"; printf 'x\n' > "${b}"
+    content_matches "${a}" "${b}" || fail "arquivos iguais não casam"
+    printf 'y\n' > "${b}"
+    if content_matches "${a}" "${b}"; then fail "arquivos diferentes casam"; fi
+    mkdir -p "${a}.d" "${b}.d"; printf 'x\n' > "${a}.d/f"; printf 'x\n' > "${b}.d/f"; printf 'm\n' > "${b}.d/f~"
+    content_matches "${a}.d" "${b}.d" || fail "diretórios iguais (com *~) não casam"
+    if content_matches "${a}" "${b}.d"; then fail "arquivo x diretório casam"; fi
+}
+
+# ----------------------------------------------------------------------
 
 run_test "TEST-001 link em HOME vazio"                    t001_link_em_home_vazio
 run_test "TEST-002 backup de arquivo, diretório e link"   t002_backup_de_conflitos
@@ -386,5 +509,11 @@ run_test "REV-006 .. não contorna as checagens"           t_rev006_dotdot_recus
 run_test "REV-007 barra final na origem"                  t_rev007_barra_final
 run_test "REV-008 HOME com barra final"                   t_rev008_home_barra_final
 run_test "REV-009 destino que contém o repositório"       t_rev009_destino_contem_repo
+run_test "TEST-020 check: estados de arquivo"             t020_check_estados_de_arquivo
+run_test "TEST-020 check: estados de diretório"           t020b_check_estados_de_diretorio
+run_test "TEST-020 check: erros"                          t020c_check_erros
+run_test "TEST-020 check: órfãos (e prune igual)"         t020d_check_orfaos
+run_test "TEST-021 check não escreve nada (lib)"          t020e_check_nao_escreve_nada
+run_test "content_matches"                                t_content_matches
 
 finish_tests

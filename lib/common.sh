@@ -71,6 +71,8 @@ COUNT_SKIPPED=0
 COUNT_PRUNED=0
 COUNT_DIVERGED=0
 COUNT_ERRORS=0
+# Estados do --check (STEP-010): estado -> quantidade.
+declare -gA CHECK_COUNT=([OK]=0 [AUSENTE]=0 [LINK_OUTRO]=0 [QUEBRADO]=0 [ARQUIVO_IGUAL]=0 [ARQUIVO_DIFERENTE]=0 [ORFAO]=0 [ERRO]=0)
 
 # ----------------------------------------------------------------------
 # Logging (só caminhos; nunca conteúdo de arquivos)
@@ -235,6 +237,16 @@ unlink_item() {
 # itens que saíram do repositório (REV-013): alvo absoluto, dentro do
 # REPO_DIR e inexistente. Links para fora do repo, links válidos e
 # arquivos comuns nunca são tocados.
+# Verdadeiro se $1 é um link quebrado com alvo absoluto dentro do repositório
+# (critério único do prune_orphans e do check_orphans).
+_is_repo_orphan() {
+    local target
+    [[ -L "$1" && ! -e "$1" ]] || return 1
+    target="$(readlink -- "$1")"
+    [[ "${target}" == /* ]] || return 1
+    _is_inside "$(_normalize "${target}")" "${REPO_DIR}"
+}
+
 prune_orphans() {
     [[ $# -eq 1 ]] || { _fail "uso: prune_orphans <diretório-no-home>"; return 1; }
     local dir link target
@@ -245,10 +257,8 @@ prune_orphans() {
     [[ -d "${dir}" && ! -L "${dir}" ]] || return 0
 
     for link in "${dir}"/* "${dir}"/.[!.]* "${dir}"/..?*; do
-        [[ -L "${link}" && ! -e "${link}" ]] || continue
+        _is_repo_orphan "${link}" || continue
         target="$(readlink -- "${link}")"
-        [[ "${target}" == /* ]] || continue
-        _is_inside "$(_normalize "${target}")" "${REPO_DIR}" || continue
         _run rm -- "${link}" \
             || { _fail "não foi possível remover o link órfão ${link}"; return 1; }
         log_ok "link órfão removido: ${link} -> ${target}"
@@ -262,15 +272,24 @@ prune_orphans() {
 # repo, avisa antes que link_item o mova para backup (REV-011): é o sinal
 # de que o link foi substituído (ex.: `sed -i`) e editado fora do repo.
 # Conteúdo idêntico (caso normal da primeira migração) não gera aviso.
+# Verdadeiro se o conteúdo de <destino> é igual ao de <origem> (arquivo com
+# arquivo, diretório com diretório). *~ (backups de editor) não são
+# versionados (.gitignore): ignorados. Tipos diferentes não casam.
+content_matches() {
+    local src="$1" dest="$2"
+    if [[ -d "${dest}" && -d "${src}" ]]; then
+        diff -rq -x '*~' -- "${src}" "${dest}" >/dev/null 2>&1
+    elif [[ -f "${dest}" && -f "${src}" ]]; then
+        cmp -s -- "${src}" "${dest}"
+    else
+        return 1
+    fi
+}
+
 warn_if_diverged() {
     local src="$1" dest="$2"
     [[ -e "${dest}" && ! -L "${dest}" ]] || return 0
-    if [[ -d "${dest}" && -d "${src}" ]]; then
-        # *~ (backups de editor) não são versionados (.gitignore): ignorar.
-        diff -rq -x '*~' -- "${src}" "${dest}" >/dev/null 2>&1 && return 0
-    elif [[ -f "${dest}" && -f "${src}" ]]; then
-        cmp -s -- "${src}" "${dest}" && return 0
-    fi
+    content_matches "${src}" "${dest}" && return 0
     log_warn "${dest} não é link e difere do repositório; vai para o backup. Se foi editado depois da instalação, compare: diff -r ${src} <backup>"
     COUNT_DIVERGED=$((COUNT_DIVERGED + 1))
     return 0
@@ -309,5 +328,114 @@ print_summary() {
     fi
     if [[ "${COUNT_UNLINKED}" -gt 0 ]]; then
         printf '  backups antigos (se houver): %s\n' "${_HOME}/.dotfiles-backup"
+    fi
+}
+
+# ----------------------------------------------------------------------
+# Diagnóstico somente leitura (--check, STEP-010, ADR-011)
+# ----------------------------------------------------------------------
+
+# Registra o estado de um destino: conta e mostra uma linha.
+_check_report() { # <estado> <destino> [dica]
+    CHECK_COUNT["$1"]=$((CHECK_COUNT["$1"] + 1))
+    # Tudo no stdout: num diagnóstico os problemas são a saída principal e
+    # precisam sobreviver a `| grep`/`| less` (REV-031). Só erros reais
+    # (ERRO, via _fail) vão para o stderr.
+    if [[ "$1" == "OK" ]]; then
+        log_ok "OK                $2"
+    else
+        printf '%s[aviso]%s %-17s %s%s\n' "${_C_YELLOW}" "${_C_RESET}" "$1" "$2" "${3:+ — $3}"
+    fi
+}
+
+# Classifica <destino> em relação a <origem>, sem alterar nada: nenhum
+# mkdir/mv/ln/rm é executado. Sempre retorna 0, exceto em ERRO.
+check_item() {
+    [[ $# -eq 2 ]] || { _fail "uso: check_item <origem-no-repo> <destino-no-home>"; return 1; }
+    local src="$1" dest="$2" target parent_real ancestor
+    [[ "${src}" == /* && "${dest}" == /* ]] \
+        || { CHECK_COUNT[ERRO]=$((CHECK_COUNT[ERRO] + 1)); _fail "caminhos precisam ser absolutos: ${src} ${dest}"; return 1; }
+    src="$(_normalize "${src}")"
+    dest="$(_normalize "${dest}")"
+
+    if ! _is_inside "${src}" "${REPO_DIR}" || [[ ! -e "${src}" ]]; then
+        CHECK_COUNT[ERRO]=$((CHECK_COUNT[ERRO] + 1))
+        _fail "origem inválida ou inexistente (${REPO_DIR}): ${src}"
+        return 1
+    fi
+    if ! _is_inside "${dest}" "${_HOME}"; then
+        CHECK_COUNT[ERRO]=$((CHECK_COUNT[ERRO] + 1))
+        _fail "destino fora do HOME (${_HOME}): ${dest}"
+        return 1
+    fi
+    parent_real="$(realpath -m -- "$(dirname -- "${dest}")")"
+    if [[ "${parent_real}" == "${REPO_DIR}" ]] || _is_inside "${parent_real}" "${REPO_DIR}"; then
+        CHECK_COUNT[ERRO]=$((CHECK_COUNT[ERRO] + 1))
+        _fail "o diretório pai de ${dest} aponta para dentro do repositório (${parent_real})"
+        return 1
+    fi
+
+    if [[ -L "${dest}" ]]; then
+        target="$(readlink -- "${dest}")"
+        if [[ "${target}" == "${src}" ]]; then
+            _check_report OK "${dest}"
+        elif [[ ! -e "${dest}" ]]; then
+            _check_report QUEBRADO "${dest}" "link para ${target}, que não existe; rode ./install.sh"
+        else
+            _check_report LINK_OUTRO "${dest}" "aponta para ${target}; rode ./install.sh (o link vai para o backup)"
+        fi
+    elif [[ -e "${dest}" ]]; then
+        if content_matches "${src}" "${dest}"; then
+            _check_report ARQUIVO_IGUAL "${dest}" "não é link, mas igual ao repo; rode ./install.sh (sem perda)"
+        else
+            _check_report ARQUIVO_DIFERENTE "${dest}" "não é link e difere do repo; copie as mudanças para o repo (diff -r ${src} ${dest}) e rode ./install.sh"
+        fi
+    else
+        # Ausente, mas só é criável se o primeiro ancestral existente for um
+        # diretório; senão o instalador falharia (REV-029).
+        ancestor="$(dirname -- "${dest}")"
+        while [[ ! -e "${ancestor}" && ! -L "${ancestor}" ]]; do ancestor="$(dirname -- "${ancestor}")"; done
+        if [[ ! -d "${ancestor}" ]]; then
+            CHECK_COUNT[ERRO]=$((CHECK_COUNT[ERRO] + 1))
+            _fail "${dest} não pode ser criado: ${ancestor} não é um diretório"
+            return 1
+        fi
+        _check_report AUSENTE "${dest}" "rode ./install.sh"
+    fi
+    return 0
+}
+
+# Links órfãos em <diretório> (mesmo critério do prune_orphans), sem remover.
+check_orphans() {
+    [[ $# -eq 1 ]] || { _fail "uso: check_orphans <diretório-no-home>"; return 1; }
+    local dir link
+    dir="$(_normalize "$1")"
+    [[ "${dir}" == "${_HOME}" ]] || _is_inside "${dir}" "${_HOME}" \
+        || { _fail "diretório fora do HOME (${_HOME}): ${dir}"; return 1; }
+    [[ -d "${dir}" && ! -L "${dir}" ]] || return 0
+    for link in "${dir}"/* "${dir}"/.[!.]* "${dir}"/..?*; do
+        _is_repo_orphan "${link}" || continue
+        _check_report ORFAO "${link}" "link para $(readlink -- "${link}"), que não existe no repo; rode ./install.sh"
+    done
+    return 0
+}
+
+# Itens que não estão no estado esperado (tudo menos OK).
+check_problem_count() {
+    local st n=0
+    for st in "${!CHECK_COUNT[@]}"; do
+        [[ "${st}" == "OK" ]] || n=$((n + CHECK_COUNT[${st}]))
+    done
+    printf '%d\n' "${n}"
+}
+
+print_check_summary() {
+    local st
+    printf '\nResumo (--check: nada foi alterado)\n'
+    for st in OK AUSENTE LINK_OUTRO QUEBRADO ARQUIVO_IGUAL ARQUIVO_DIFERENTE ORFAO ERRO; do
+        printf '  %-18s %d\n' "${st}:" "${CHECK_COUNT[${st}]}"
+    done
+    if [[ "$(check_problem_count)" -gt 0 ]]; then
+        printf '\nHá itens fora do estado esperado. ./install.sh corrige AUSENTE, LINK_OUTRO, QUEBRADO, ARQUIVO_IGUAL e ORFAO;\nem ARQUIVO_DIFERENTE, copie antes as mudanças para o repo (o original iria para ~/.dotfiles-backup/).\n'
     fi
 }
