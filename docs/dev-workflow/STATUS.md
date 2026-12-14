@@ -249,3 +249,7 @@ Nenhum. Pendências não bloqueantes:
 - **Parecer:** APPROVED_WITH_RECOMMENDATIONS; STEP-016 `APPROVED`. REV-043 e REV-044 corrigidos. LOW abertos: REV-039 a REV-042 e REV-045. Detalhes em `reviews/RVW-020.md`.
 - **Testes:** `tests/run.sh` → 6 suítes e shellcheck OK; 2 mutações detectadas. `/dev-retro` sem execução real.
 - **Próximo passo:** commit quando o usuário pedir; os LOW podem ir numa etapa futura.
+
+## Release v0.3.0 (2026-12-14)
+
+- **Estado:** `AUTHORIZED` a pedido do usuário. Validação e procedimento em `RELEASE.md`.

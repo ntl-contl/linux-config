@@ -2,7 +2,7 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico (0.x).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-14
 
 ### Added
 - Skill `/dev-retro` e registro de lições por projeto (`LESSONS.md`).
@@ -17,6 +17,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Fixed
 - As skills apontavam para `.claude/skills/shared/...`, relativo ao projeto: o protocolo compartilhado não era encontrado.
+
+### Limitações conhecidas (LOW)
+- Cinco arquivos (três agentes, `dev-release` e `dev-retro`) têm frontmatter que um leitor YAML estrito rejeita; o Claude Code aceita (REV-039).
+- O `git status` do `context.py` ainda executa filtro definido num `.git/config` hostil, que não vem em `git clone` (REV-040).
+- O resumo de próximos IDs omite `ARC`, `SEC`, `PERF`, `BUG` e `HYP` (REV-041); o teste do pacote do plugin não compara todas as skills (REV-042).
+- `/dev-retro` ainda não foi executado de ponta a ponta e, com poucas execuções, pode perder a comparação com o "antes" (REV-045).
+
+### Compatibilidade
+- Quem está na 0.2.x: `git pull` e `./install.sh`, que cria o link da skill nova `dev-retro`.
+- As skills passam a exigir `python3` e execução de shell em skills.
 
 ## [0.2.1] - 2026-12-11
 

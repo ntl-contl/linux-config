@@ -1,4 +1,50 @@
-# RELEASE — linux-config v0.2.1
+# RELEASE — linux-config v0.3.0
+
+- **Estado:** `AUTHORIZED` (o usuário pediu "Faça a release v0.3.0" em 2026-12-14).
+- **Data:** 2026-12-14
+
+## 1. Identificação e escopo
+
+| Item | Valor |
+|---|---|
+| Versão | `v0.3.0` (SemVer 0.x, MINOR: skill e scripts novos, skills reescritas) |
+| Base | `v0.2.1` (`978dd4e`) |
+| Código validado | `8a0e341` (STEP-012 a 016); o commit da tag só acrescenta documentação |
+| Destino | máquinas Linux pessoais via `git pull` + `./install.sh`. Sem ambiente produtivo |
+
+O plugin `dev-workflow` 2.0.0 tem versão própria e **não é publicado** por esta release.
+
+## 2. Revisões
+
+STEP-012 a 016 aprovadas (RVW-018 a RVW-020). Nenhum achado CRITICAL, HIGH ou MEDIUM aberto. LOW abertos: REV-039 a REV-042 e REV-045. Agentes especializados não foram acionados.
+
+## 3. Testes (em `8a0e341`)
+
+| Verificação | Resultado |
+|---|---|
+| `tests/run.sh` em clone limpo | 6 suítes (30, 27, 20, 22, 5 e 14) e shellcheck, 0 falhas |
+| `scripts/build-plugin.sh` + `claude plugin validate` | aprovado (um aviso informativo: README sem linha de instalação por marketplace) |
+| `tests/container/test017_ubuntu.sh` (`ubuntu:24.04`) | 0 falhas |
+| HOME falso: `v0.2.1` → `8a0e341` | antes do `install.sh`: 2 `AUSENTE` (`dev-retro`); depois: `--check` rc 0 |
+| HOME falso: volta para `v0.2.1` | 2 `ORFAO` (`dev-retro`), que `./install.sh` remove segundo o `--check` (remoção não executada) |
+| `./install.sh --check` no HOME real | rc 0, nada fora do esperado |
+
+## 4. Banco, dependências e configuração
+
+Sem migrations nem variáveis novas. `python3` (já em `packages/apt.txt`) passa a ser exigido pelas skills.
+
+## 5. Instalação e rollback
+
+- **Atualizar:** `git pull`, `./install.sh`, `./install.sh --check`.
+- **Rollback:** `git checkout v0.2.1` e `./install.sh` (limpa os links órfãos do `dev-retro`).
+
+## 6. Riscos residuais
+
+Os LOW da seção 2 (descritos no `CHANGELOG.md`); `/dev-retro` sem execução real.
+
+---
+
+# Release anterior — v0.2.1 (preservada)
 
 - **Estado:** `READY` (tecnicamente preparada). **Não autorizada**: commit, tag e push dependem do usuário.
 - **Data da preparação:** 2026-12-11
