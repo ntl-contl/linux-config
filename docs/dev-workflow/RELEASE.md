@@ -1,6 +1,6 @@
 # RELEASE — linux-config v0.3.0
 
-- **Estado:** `AUTHORIZED` (o usuário pediu "Faça a release v0.3.0" em 2026-12-14).
+- **Estado:** `DEPLOYED` (tag `v0.3.0` em `9447665`, enviada a `origin` em 2026-12-14, a pedido do usuário).
 - **Data:** 2026-12-14
 
 ## 1. Identificação e escopo

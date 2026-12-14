@@ -252,4 +252,4 @@ Nenhum. Pendências não bloqueantes:
 
 ## Release v0.3.0 (2026-12-14)
 
-- **Estado:** `AUTHORIZED` a pedido do usuário. Validação e procedimento em `RELEASE.md`.
+- **Estado:** `DEPLOYED` (tag `v0.3.0` em `9447665`, publicada em `origin`). Validação e procedimento em `RELEASE.md`.
