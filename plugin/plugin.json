@@ -1,0 +1,9 @@
+{
+  "name": "dev-workflow",
+  "version": "2.0.0",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "description": "Fluxo de desenvolvimento orientado a artefatos: planejamento, implementação, revisão isolada, debug, segurança, documentação, release e retrospectiva, com agentes de revisão.",
+  "author": { "name": "claude-dev-workflow" },
+  "keywords": ["workflow", "planning", "code-review", "security", "release", "documentation"]
+}

@@ -464,6 +464,38 @@ Decisões deste planejamento (confirmadas na aprovação):
 
 Esforço estimado: uma etapa pequena (um helper de comparação, dois de permissão, ajuste do `check_item` e três grupos de testes).
 
+### Emenda 5 — Evolução do dev-workflow (2026-12-14)
+
+Origem da autorização: pedido do usuário em 2026-12-14 (`/dev-workflow:dev-planning`), que manda apresentar o diagnóstico e **prosseguir com a implementação** sem parar. Não altera nada de STEP-001 a STEP-011. O parecer final de cada etapa continua sujeito a `/dev-review`.
+
+**Diagnóstico** (baseline em `metrics/baseline-2026-12-13.json`): D1 protocolo compartilhado com caminho relativo quebrado; D2 revisão na mesma conversa da implementação; D3 três cópias divergentes; D4 instruções de ~13 KB por skill, repetidas; D5 artefatos sem limite; D6 regras conflitantes (ADR/DEC, REV, status, precedência); D7 agentes nunca acionados e duplicados; D8 sem métricas/aprendizado; D9 cerimônia sem proporção ao porte.
+
+| Requisito | Descrição |
+|---|---|
+| REQ-020 | Toda skill carrega o núcleo comum em qualquer projeto, sem procurar caminhos (D1, D6) |
+| REQ-021 | `dev-review` não recebe o histórico da implementação (D2) |
+| REQ-022 | Fonte única; o plugin é gerado dela (D3) |
+| REQ-023 | Cada `SKILL.md` ≤ 4500 bytes; núcleo ≤ 4500 bytes; detalhe de stack sob demanda (D4, D9) |
+| REQ-024 | Estado do projeto resumido em ≤ 8 KB, independentemente do tamanho dos artefatos (D5) |
+| REQ-025 | Métricas por execução sem custo de tokens, com comparação antes/depois (D8) |
+| REQ-026 | Lições registradas por projeto; mudança em skill só com aprovação e testes (D8) |
+
+| Etapa (prioridade: impacto/esforço) | Conteúdo | Requisitos | Testes |
+|---|---|---|---|
+| STEP-012 (alto/baixo) | `shared/scripts/metrics.py` e baseline | REQ-025 | TEST-026 |
+| STEP-013 (alto/médio) | `shared/core.md`, `context.py`, referências e templates | REQ-020, REQ-024 | TEST-027, TEST-028 |
+| STEP-014 (alto/médio) | 7 skills e 3 agentes reescritos; revisão em fork | REQ-021, REQ-023 | TEST-029, TEST-030 |
+| STEP-015 (alto/baixo) | `plugin/` e `scripts/build-plugin.sh` | REQ-022 | TEST-031 |
+| STEP-016 (médio/baixo) | Skill `dev-retro` e `LESSONS.md` | REQ-026 | TEST-029 |
+
+Testes: TEST-026 métricas sobre transcript sintético; TEST-027 `context.py` em diretório vazio e com artefatos grandes; TEST-028 caminhos referenciados existem; TEST-029 frontmatter e orçamento de tamanho; TEST-030 execução real headless (manual); TEST-031 pacote gerado idêntico à fonte.
+
+| ID | Risco | P×I | Mitigação |
+|---|---|---|---|
+| RISK-009 | As skills são symlinks: a edição vale na hora para os dois perfis | 3×3 = 9 MEDIUM | `tests/run.sh` + execução headless; rollback por `git restore claude/` |
+| RISK-010 | Condensar instruções remove uma regra útil | 3×3 = 9 MEDIUM | Regras de autorização, evidência e estados preservadas; comparar métricas e rodar `/dev-retro` após 10 execuções |
+| RISK-011 | Falha no comando injetado aborta a skill | 2×4 = 8 MEDIUM | `context.py` sempre sai com 0; teste; sem dependências além de python3 |
+
 ## 14. Critérios gerais de conclusão
 
 - Todos os STEPs em `APPROVED` após revisão.

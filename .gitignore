@@ -35,3 +35,7 @@ settings.local.json
 
 # Backups gerados pelo install.sh
 .dotfiles-backup/
+
+# Saídas geradas
+/dist/
+__pycache__/

@@ -2,6 +2,22 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico (0.x).
 
+## [Unreleased]
+
+### Added
+- Skill `/dev-retro` e registro de lições por projeto (`LESSONS.md`).
+- `shared/scripts/metrics.py` (métricas por execução a partir dos transcripts) e `context.py` (núcleo e estado do projeto injetados em cada skill).
+- `scripts/build-plugin.sh` e `plugin/`: o plugin `dev-workflow` 2.0.0 passa a ser gerado deste repositório.
+- `tests/test_workflow.sh`.
+
+### Changed
+- Skills `dev-*` e agentes reescritos, muito mais curtos; cinco referências viraram `shared/core.md`; Laravel sob demanda; templates entregues só a quem usa.
+- `/dev-review` roda em `context: fork`, sem o histórico da implementação, e grava um arquivo por revisão em `reviews/`.
+- Decisões usam sempre `ADR-nnn` (antes havia também `DEC-nnn`).
+
+### Fixed
+- As skills apontavam para `.claude/skills/shared/...`, relativo ao projeto: o protocolo compartilhado não era encontrado.
+
 ## [0.2.1] - 2026-12-11
 
 ### Fixed

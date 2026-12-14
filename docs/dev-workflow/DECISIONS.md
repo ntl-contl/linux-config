@@ -373,3 +373,43 @@ Implementar `install.sh --check` como a alternativa 1: somente leitura, com esta
 - (+) Útil em CI local (`./install.sh --check && echo ok`) e antes de commitar.
 - (−) Refatoração pequena em `lib/common.sh` (helper de comparação), coberta pelos testes do `warn_if_diverged`.
 - (−) Continua sendo detecção sob demanda, não contínua (hook automático fica como evolução).
+
+---
+
+## ADR-012 — `linux-config` é a fonte única; o plugin `dev-workflow` é artefato gerado
+
+- **Status:** ACCEPTED (Emenda 5, autorizada pelo usuário em 2026-12-14)
+- **Contexto:** Skills em três lugares, já divergentes (D3).
+- **Alternativas:** Manter cópias manuais; fazer do plugin a fonte.
+- **Decisão:** `scripts/build-plugin.sh` monta `dist/dev-workflow` a partir de `claude/` e `plugin/`, sem transformar conteúdo (`${CLAUDE_SKILL_DIR}/../shared` vale nos dois canais).
+- **Consequências:** Uma edição só. A pasta `~/claude-dev-workflow-plugin` passa a ser obsoleta (não removida). Publicar o plugin continua manual.
+
+---
+
+## ADR-013 — Núcleo comum injetado por script, com resumo do estado
+
+- **Status:** ACCEPTED (Emenda 5, autorizada pelo usuário em 2026-12-14)
+- **Contexto:** Cinco referências por caminho relativo nunca lidas (D1) e artefatos grandes relidos (D5).
+- **Alternativas:** Instrução "leia o arquivo"; copiar o núcleo em cada skill.
+- **Decisão:** `` !`python3 ${CLAUDE_SKILL_DIR}/../shared/scripts/context.py` `` imprime `core.md` + estado; `allowed-tools` libera só esse comando.
+- **Consequências:** Carregamento garantido sem chamada extra. Depende de python3 e de execução de shell em skills (se desabilitada, a skill não carrega).
+
+---
+
+## ADR-014 — `dev-review` em `context: fork`
+
+- **Status:** ACCEPTED (Emenda 5, autorizada pelo usuário em 2026-12-14)
+- **Contexto:** Revisor herdava o raciocínio do implementador e o contexto acumulado (D2).
+- **Alternativas:** Pedir `/clear` manual; delegar a um agente.
+- **Decisão:** Frontmatter `context: fork` e `background: false`; a revisão parte do diff, do roadmap e do STATUS.
+- **Consequências:** Independência real e contexto menor. O fork relê arquivos e não pergunta ao usuário: dúvida vira `BLOCKED`.
+
+---
+
+## ADR-015 — Aprendizado em duas camadas, com métricas vindas dos transcripts
+
+- **Status:** ACCEPTED (Emenda 5, autorizada pelo usuário em 2026-12-14)
+- **Contexto:** Não havia evolução medida (D8).
+- **Alternativas:** Autoedição das skills; telemetria escrita pelo modelo.
+- **Decisão:** Lição de projeto em `LESSONS.md` (≤ 40 linhas); mudança de skill só via `/dev-retro`, com aprovação, testes e ADR. Números vêm de `metrics.py`, que só conta.
+- **Consequências:** Custo de tokens quase nulo. Os transcripts expiram, então snapshots precisam ser salvos. O formato do transcript não é contrato público e pode mudar.

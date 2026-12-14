@@ -1998,3 +1998,11 @@ Nenhum teste existente foi alterado (0 linhas removidas em `tests/test_*.sh`).
 | REV-034 (INFO) | não tratado; registrado como limitação no CHANGELOG e no RELEASE | — |
 
 Observação: esta correção **não passou por revisão independente** (mudança de um helper de teste). Os 104 testes passam (uid 1000), `shellcheck` sem avisos, `--check` no HOME real 29 `OK`.
+
+## Índice (revisões em `reviews/`)
+
+| RVW | Etapa | Parecer | REVs abertos |
+|---|---|---|---|
+| [RVW-018](reviews/RVW-018.md) | STEP-012 a 016 | CHANGES_REQUESTED | REV-035 a REV-042 |
+| [RVW-019](reviews/RVW-019.md) | STEP-012, 013, 015, 016 | CHANGES_REQUESTED | REV-039 a REV-044 |
+| [RVW-020](reviews/RVW-020.md) | STEP-016 | APPROVED_WITH_RECOMMENDATIONS | REV-039 a REV-042, REV-045 |

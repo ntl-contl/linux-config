@@ -74,6 +74,19 @@ sendo processados; com `--check`, itens fora do esperado), `2` uso inválido.
 - Rodar o `install.sh` de novo é seguro: o que já está certo é mantido,
   e links para skills/agents removidos do repo são limpos.
 
+## dev-workflow (skills `dev-*`)
+
+| Comando | Função |
+|---|---|
+| `/dev-planning` → `/dev-code` → `/dev-review` | planejar, implementar, revisar (a revisão roda em contexto isolado) |
+| `/dev-debug`, `/dev-security`, `/dev-docs`, `/dev-release` | diagnóstico, auditoria, documentação, release |
+| `/dev-retro` | mede as execuções e propõe melhorias; só aplica com aprovação |
+
+- Regras comuns: `claude/skills/shared/core.md`, injetado junto com o estado do projeto por `shared/scripts/context.py` (precisa de `python3`).
+- Métricas: `python3 claude/skills/shared/scripts/metrics.py [--since AAAA-MM-DD] [--compare docs/dev-workflow/metrics/<snapshot>.json]`. Lê os transcripts locais e só conta.
+- Plugin: `scripts/build-plugin.sh` gera `dist/dev-workflow/` a partir de `claude/` e `plugin/`. Publicar é manual. Use skills de usuário **ou** o plugin, não os dois.
+- Orçamento: cada `SKILL.md` e o `core.md` têm no máximo 4500 bytes (`tests/test_workflow.sh`).
+
 ## Verificar o estado
 
 ```bash
@@ -157,6 +170,8 @@ install.sh                 ponto de entrada
 lib/common.sh              link/backup/unlink, dry-run, contadores
 modules/{tmux,bash,claude}.sh   origem -> destino de cada módulo
 scripts/install-packages.sh     apt, TPM e plugins do tmux
+scripts/build-plugin.sh         gera o plugin dev-workflow
+plugin/                         manifesto e README do plugin
 packages/apt.txt           lista de pacotes
 tmux/ bash/ claude/        as configurações
 tests/                     suítes, run.sh e teste em container

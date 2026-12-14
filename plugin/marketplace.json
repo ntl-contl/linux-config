@@ -1,0 +1,13 @@
+{
+  "name": "dev-workflow-marketplace",
+  "description": "Marketplace do plugin dev-workflow.",
+  "owner": { "name": "claude-dev-workflow" },
+  "plugins": [
+    {
+      "name": "dev-workflow",
+      "source": "./",
+      "description": "Fluxo de desenvolvimento: planejamento, código, revisão, debug, segurança, docs, release e retrospectiva.",
+      "version": "2.0.0"
+    }
+  ]
+}
