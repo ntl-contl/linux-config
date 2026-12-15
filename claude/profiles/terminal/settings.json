@@ -3,5 +3,10 @@
   "workflowKeywordTriggerEnabled": false,
   "language": "Portuguese(Brazil)",
   "theme": "dark-ansi",
-  "autoCompactEnabled": true
+  "autoCompactEnabled": true,
+  "modelSettings": {
+    "claude-sonnet-5-5": {
+      "effortLevel": "medium"
+    }
+  }
 }
