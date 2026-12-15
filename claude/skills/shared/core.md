@@ -36,10 +36,11 @@ Severidade: CRITICAL, HIGH (ambas impedem aprovação), MEDIUM (corrigir ou just
 - Use o estado abaixo antes de abrir artefatos. Não releia o que já está no contexto.
 - Busque antes de ler; leia trechos. Junte chamadas independentes na mesma resposta.
 - Leia arquivos com Read e busca; no shell, um comando simples por chamada (laços e encadeamentos pedem aprovação).
-- Saída de teste: filtre para falhas e resumo.
+- Saída de teste: filtre para falhas e resumo. Idem logs e diffs grandes (`tail`, `grep`, `--stat`).
+- Sem preâmbulo, sem recapitular o pedido, sem narrar o que vai fazer; relatórios e registros em frases curtas e listas, sem repetir conteúdo entre arquivos e resposta.
 - Agentes (`architecture-reviewer`, `security-auditor`, `performance-reviewer`): só em porte G ou dúvida especializada real. Passe objetivo, arquivos, diff e critérios; agentes independentes rodam em paralelo. Sem o agente, registre a análise como pendente; nunca simule.
 
 ## Encerramento
 1. Houve erro evitável, retrabalho, redescoberta de comando ou correção do usuário? Acrescente até 3 linhas em `LESSONS.md` (`- AAAA-MM-DD [projeto|workflow] fato → o que fazer`). Consolide em vez de repetir; máximo 40 linhas. Nunca edite skills por conta própria: `[workflow]` é insumo do `/dev-retro`.
-2. Responda curto: o que foi feito, evidências, pendências, próximo passo.
+2. Responda curto (até ~15 linhas, sem repetir o que já está em arquivos ou no diff): o que foi feito, evidências, pendências, próximo passo. Detalhe só se pedido.
 3. Última linha, exata: `RESULTADO: <ESTADO>`.
