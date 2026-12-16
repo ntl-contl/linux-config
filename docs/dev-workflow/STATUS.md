@@ -1,8 +1,9 @@
 # STATUS — linux-config
 
 - **Planejamento:** `APPROVED` (aprovado pelo usuário em 2026-12-11)
-- **Atualizado em:** 2026-12-14
-- **Etapa atual:** nenhuma em aberto; STEP-001 a 016 aprovadas (RVW-020).
+- **Atualizado em:** 2026-12-16
+- **Etapa atual:** nenhuma em aberto; STEP-001 a 018 aprovadas (RVW-023); STEP-019 aguardando TEST-034 (RVW-024).
+- **Emenda 6 (tokens):** `APPROVED`; STEP-017 `APPROVED` (RVW-022; REV-048 LOW aberto), 018 `APPROVED` (RVW-023), 019 `BLOCKED` (RVW-024: sem achados; falta TEST-034 em sessão real), 020 `PENDING`.
 
 ## Etapas previstas
 
@@ -24,6 +25,10 @@
 | STEP-014 | Skills e agentes reescritos; revisão em fork | APPROVED | 013 |
 | STEP-015 | Geração do plugin | APPROVED | 014 |
 | STEP-016 | dev-retro e LESSONS.md | APPROVED | 012, 013 |
+| STEP-017 | Métricas de todas as sessões e baseline | APPROVED | — |
+| STEP-018 | Remover o plugin antigo duplicado | APPROVED | — |
+| STEP-019 | Limite de contexto | BLOCKED | 017 |
+| STEP-020 | Redução da saída | PENDING | 017, 019 |
 
 ## STEP-001 — registro de execução
 
@@ -253,3 +258,37 @@ Nenhum. Pendências não bloqueantes:
 ## Release v0.3.0 (2026-12-14)
 
 - **Estado:** `DEPLOYED` (tag `v0.3.0` em `9447665`, publicada em `origin`). Validação e procedimento em `RELEASE.md`.
+
+## STEP-017 — registro de execução (2026-12-16)
+
+- **Alterados:** `metrics.py` (`--all`), `tests/test_workflow.sh` (TEST-032), `README.md`; novo `metrics/baseline-tokens-2026-12-16.json` (desde 2026-12-01).
+- **Testes:** `tests/run.sh` → 6 suítes e shellcheck OK.
+- **Baseline:** saída estimada em raciocínio 63%, ferramenta 30%, texto 7% (insumo do STEP-020); chamadas 200k+ 27%; mediana de cache lido por chamada 140.390.
+- **Commit:** não realizado.
+
+## STEP-017 — correções da RVW-021 (2026-12-16)
+
+- **REV-046:** chamada sem bloco `thinking` não soma raciocínio; nas demais, 2,13 chars/token.
+- **REV-047:** TEST-032 cobre `--all` com `--since`/`--until`.
+- **Evidência:** TEST-032 falhou antes e passa depois; `./tests/run.sh` → 6 suítes e shellcheck OK.
+- **Baseline regravado** (4905 chamadas; substitui os números do registro acima): raciocínio 30%, ferramenta 57%, texto 13%; 200k+ 27%; mediana de cache lido 140.012.
+- **Atenção:** a origem dominante agora é ferramenta (insumo do STEP-020); a proporção continua sendo estimativa.
+- **Commit:** não realizado.
+
+## STEP-018 — registro de execução (2026-12-16)
+
+- **Conta:** o manifesto sincronizado da conta do perfil terminal está sem plugins (`dev-workflow` em `staleDirs`).
+- **TEST-033:** sessão headless nova em cada perfil lista só `dev-*`, sem `dev-workflow:*`.
+- **Alterados:** `README.md` (como remover o plugin antigo).
+- **Observação:** o perfil `~/.claude` guarda cache do 1.0.0 no bucket da outra conta; não é carregado.
+- **Commit:** não realizado.
+
+## STEP-019 — registro de execução (2026-12-16)
+
+- **Alterados:** `autoCompactWindow: 183000` em `claude/profiles/{default,terminal}/settings.json`; `core.md` sugere `/clear` entre etapas.
+- **Valor:** a documentação mostra disparo ~33 mil abaixo da janela (só nos casos 400k e 1M); ~150 mil é inferência.
+- **Evidência:** `claude -p "/autocompact"` nos dois perfis → `183k tokens (from settings)` (CLI 2.1.348); `./tests/run.sh` rc 0 (TEST-029 e TEST-016 PASS; `core.md` 3605 bytes); `install.sh --check` 31 OK.
+- **Critérios:** `core.md` ≤ 4500: PASS. Sessão real compacta no limite: BLOCKED (TEST-034, manual).
+- **TEST-034:** numa sessão longa, observar em `/context` o ponto da compactação (~150 mil). Se divergir, ajustar a janela.
+- **Atenção:** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` ou `/autocompact` (por modelo) sobrepõem a chave.
+- **Commit:** não realizado.

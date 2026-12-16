@@ -413,3 +413,11 @@ Implementar `install.sh --check` como a alternativa 1: somente leitura, com esta
 - **Alternativas:** Autoedição das skills; telemetria escrita pelo modelo.
 - **Decisão:** Lição de projeto em `LESSONS.md` (≤ 40 linhas); mudança de skill só via `/dev-retro`, com aprovação, testes e ADR. Números vêm de `metrics.py`, que só conta.
 - **Consequências:** Custo de tokens quase nulo. Os transcripts expiram, então snapshots precisam ser salvos. O formato do transcript não é contrato público e pode mudar.
+
+## ADR-016 — Reduzir o contexto antes de reduzir texto
+
+- **Status:** ACCEPTED (Emenda 6, aprovada em 2026-12-16)
+- **Contexto:** A leitura de cache domina o volume de tokens e 90% dela vem de contextos acima de 100 mil. A Emenda 5 encurtou instruções, o que pouco afeta sessões longas.
+- **Alternativas:** Encurtar mais as skills (ganho pequeno); mais subagentes (contexto frio, sem evidência de ganho); trocar de modelo (muda custo, não volume).
+- **Decisão:** Medir tudo, eliminar a duplicata do plugin, limitar o contexto e só então tratar a saída pela origem medida.
+- **Consequências:** Compactação mais frequente (RISK-012).

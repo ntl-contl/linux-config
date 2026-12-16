@@ -1,5 +1,6 @@
 {
   "model": "sonnet",
+  "autoCompactWindow": 183000,
   "extraKnownMarketplaces": {
     "claude-plugins-official": {
       "source": {

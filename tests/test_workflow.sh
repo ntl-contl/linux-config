@@ -172,6 +172,47 @@ fake_run() {
         '{"type":"assistant","timestamp":"'"$2"':09Z","message":{"id":"'"$2"'","content":[],"usage":{"output_tokens":'"$3"'}}}' > "$1"
 }
 
+t_metrics_todas_as_sessoes() { # TEST-032
+    require_python3
+    local dir="${SANDBOX}/cfg/projects/p" out
+    mkdir -p "${dir}/s/subagents" "${SANDBOX}/cfg/projects/-tmp-x"
+    python3 -I - "${dir}" <<'PY'
+import json, sys
+d = sys.argv[1]
+def reply(mid, out, cache, blocks):
+    return dict(type="assistant", timestamp="2026-01-01T00:00:00Z",
+                message={"id": mid, "model": "m1", "content": blocks,
+                         "usage": {"output_tokens": out, "input_tokens": 1, "cache_read_input_tokens": cache}})
+text = {"type": "text", "text": "SEGREDO" + "x" * 33}
+tool = {"type": "tool_use", "id": "t1", "input": {"a": "y" * 31}}
+think = {"type": "thinking", "thinking": ""}
+long = {"type": "text", "text": "z" * 213}
+# "b": o thinking vem num registro separado do mesmo id.
+main = [reply("a", 100, 10, [text]), reply("a", 100, 10, [tool]),
+        reply("b", 150, 250000, [think]), reply("b", 150, 250000, [long])]
+open(d + "/s.jsonl", "w").write("\n".join(map(json.dumps, main)) + "\nlixo\n")
+open(d + "/copia.jsonl", "w").write(json.dumps(main[0]))
+open(d + "/s/subagents/agent-1.jsonl", "w").write(json.dumps(reply("c", 3, 60000, [])))
+open(d + "/../-tmp-x/t.jsonl", "w").write(json.dumps(reply("z", 999, 1, [])))
+PY
+    export CLAUDE_METRICS_DIRS="${SANDBOX}/cfg"
+    python3 "${SCRIPTS}/metrics.py" --all --json > "${SANDBOX}/m.json" || fail "saiu com erro"
+    assert_eq "$(json_eval "${SANDBOX}/m.json" '[d["total"][k] for k in ("calls","output_tokens","cache_read_input_tokens")]+[d["median_cache_read"]]')" \
+        '[3,253,310010,60000]' "totais sem repetição e sem /tmp"
+    assert_eq "$(json_eval "${SANDBOX}/m.json" '[d["by_context"][k]["calls"] for k in ("<50k","50-100k","200k+")]+[d["by_agent"]["subagente"]["calls"]]')" \
+        '[1,1,1,1]' "faixas e subagente"
+    assert_eq "$(json_eval "${SANDBOX}/m.json" 'd["output_origin_estimate"]')" '{"ferramenta":50,"raciocinio":50,"texto":150}' "origem da saída"
+    out="$(python3 "${SCRIPTS}/metrics.py" --all)$(cat "${SANDBOX}/m.json")"
+    [[ "${out}" != *SEGREDO* ]] || fail "vazou conteúdo"
+    ! python3 "${SCRIPTS}/metrics.py" --all --compare "${SANDBOX}/m.json" >/dev/null 2>&1 || fail "aceitou --compare"
+    local day
+    for day in 2025-12-31 2026-01-02; do
+        printf '%s\n' '{"type":"assistant","timestamp":"'"${day}"'T00:00:00Z","message":{"id":"'"${day}"'","content":[],"usage":{"output_tokens":1000}}}' > "${dir}/${day}.jsonl"
+    done
+    python3 "${SCRIPTS}/metrics.py" --all --since 2026-01-01 --until 2026-01-01 --json > "${SANDBOX}/f.json" || fail "saiu com erro (período)"
+    assert_eq "$(json_eval "${SANDBOX}/f.json" '[d["total"]["calls"],d["total"]["output_tokens"],d["sessions"],d["from"],d["to"]]')" \
+        '[3,253,2,"2026-01-01","2026-01-01"]' "--all respeita --since/--until"
+}
 t_metrics_agente_nao_troca_resultado() { # TEST-026, REV-035
     require_python3
     local dir="${SANDBOX}/cfg/projects/p"
@@ -288,6 +329,7 @@ run_test "TEST-026 métricas sobre transcript sintético" t_metrics_transcript_s
 run_test "TEST-027 templates e guia de stack" t_context_templates_e_stack
 run_test "TEST-026 execução em fork no modo headless" t_metrics_fork_headless
 run_test "TEST-031 pacote do plugin" t_build_plugin
+run_test "TEST-032 métricas de todas as sessões" t_metrics_todas_as_sessoes
 run_test "TEST-026 agente não troca o resultado" t_metrics_agente_nao_troca_resultado
 run_test "TEST-026 --compare só com execuções novas" t_metrics_compare_so_execucoes_novas
 run_test "TEST-027 lições recentes sobrevivem ao limite" t_context_mantem_licoes_recentes

@@ -1,0 +1,94 @@
+{
+  "by_agent": {
+    "principal": {
+      "cache_creation_input_tokens": 16351621,
+      "cache_read_input_tokens": 749341241,
+      "calls": 4784,
+      "input_tokens": 10854,
+      "output_tokens": 4526062
+    },
+    "subagente": {
+      "cache_creation_input_tokens": 1302227,
+      "cache_read_input_tokens": 4761860,
+      "calls": 121,
+      "input_tokens": 246,
+      "output_tokens": 223142
+    }
+  },
+  "by_context": {
+    "100-150k": {
+      "cache_creation_input_tokens": 4313685,
+      "cache_read_input_tokens": 162318498,
+      "calls": 1339,
+      "input_tokens": 3016,
+      "output_tokens": 1130343
+    },
+    "150-200k": {
+      "cache_creation_input_tokens": 2612237,
+      "cache_read_input_tokens": 167316040,
+      "calls": 979,
+      "input_tokens": 2210,
+      "output_tokens": 914823
+    },
+    "200k+": {
+      "cache_creation_input_tokens": 3562486,
+      "cache_read_input_tokens": 345561764,
+      "calls": 1321,
+      "input_tokens": 2992,
+      "output_tokens": 1829578
+    },
+    "50-100k": {
+      "cache_creation_input_tokens": 4343012,
+      "cache_read_input_tokens": 68887181,
+      "calls": 946,
+      "input_tokens": 2156,
+      "output_tokens": 724407
+    },
+    "<50k": {
+      "cache_creation_input_tokens": 2822428,
+      "cache_read_input_tokens": 10019618,
+      "calls": 320,
+      "input_tokens": 726,
+      "output_tokens": 150053
+    }
+  },
+  "by_model": {
+    "claude-haiku-5-5": {
+      "cache_creation_input_tokens": 291497,
+      "cache_read_input_tokens": 365283,
+      "calls": 17,
+      "input_tokens": 36,
+      "output_tokens": 37427
+    },
+    "claude-opus-5-5": {
+      "cache_creation_input_tokens": 5967640,
+      "cache_read_input_tokens": 228105958,
+      "calls": 1727,
+      "input_tokens": 3870,
+      "output_tokens": 1153704
+    },
+    "claude-sonnet-5-5": {
+      "cache_creation_input_tokens": 11394711,
+      "cache_read_input_tokens": 525631860,
+      "calls": 3161,
+      "input_tokens": 7194,
+      "output_tokens": 3558073
+    }
+  },
+  "from": "2026-12-01",
+  "median_cache_read": 140012,
+  "output_origin_estimate": {
+    "ferramenta": 2729667,
+    "raciocinio": 1423834,
+    "texto": 595706
+  },
+  "sessions": 83,
+  "to": "2026-12-16",
+  "total": {
+    "cache_creation_input_tokens": 17653848,
+    "cache_read_input_tokens": 754103101,
+    "calls": 4905,
+    "input_tokens": 11100,
+    "output_tokens": 4749204
+  }
+}

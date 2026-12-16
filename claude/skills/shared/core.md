@@ -42,5 +42,5 @@ Severidade: CRITICAL, HIGH (ambas impedem aprovação), MEDIUM (corrigir ou just
 
 ## Encerramento
 1. Houve erro evitável, retrabalho, redescoberta de comando ou correção do usuário? Acrescente até 3 linhas em `LESSONS.md` (`- AAAA-MM-DD [projeto|workflow] fato → o que fazer`). Consolide em vez de repetir; máximo 40 linhas. Nunca edite skills por conta própria: `[workflow]` é insumo do `/dev-retro`.
-2. Responda curto (até ~15 linhas, sem repetir o que já está em arquivos ou no diff): o que foi feito, evidências, pendências, próximo passo. Detalhe só se pedido.
+2. Responda curto (até ~15 linhas, sem repetir o que já está em arquivos ou no diff): o que foi feito, evidências, pendências, próximo passo (sugira `/clear` antes da próxima etapa: o estado está nos artefatos). Detalhe só se pedido.
 3. Última linha, exata: `RESULTADO: <ESTADO>`.

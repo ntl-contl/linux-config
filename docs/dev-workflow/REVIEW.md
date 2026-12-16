@@ -2006,3 +2006,7 @@ Observação: esta correção **não passou por revisão independente** (mudanç
 | [RVW-018](reviews/RVW-018.md) | STEP-012 a 016 | CHANGES_REQUESTED | REV-035 a REV-042 |
 | [RVW-019](reviews/RVW-019.md) | STEP-012, 013, 015, 016 | CHANGES_REQUESTED | REV-039 a REV-044 |
 | [RVW-020](reviews/RVW-020.md) | STEP-016 | APPROVED_WITH_RECOMMENDATIONS | REV-039 a REV-042, REV-045 |
+| [RVW-021](reviews/RVW-021.md) | STEP-017 | CHANGES_REQUESTED | REV-046, REV-047 |
+| [RVW-022](reviews/RVW-022.md) | STEP-017 | APPROVED_WITH_RECOMMENDATIONS | REV-048 |
+| [RVW-023](reviews/RVW-023.md) | STEP-018 | APPROVED | — |
+| [RVW-024](reviews/RVW-024.md) | STEP-019 | BLOCKED (falta TEST-034) | — |

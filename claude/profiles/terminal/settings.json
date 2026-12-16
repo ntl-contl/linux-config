@@ -4,6 +4,7 @@
   "language": "Portuguese(Brazil)",
   "theme": "dark-ansi",
   "autoCompactEnabled": true,
+  "autoCompactWindow": 183000,
   "modelSettings": {
     "claude-sonnet-5-5": {
       "effortLevel": "medium"

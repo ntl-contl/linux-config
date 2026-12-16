@@ -83,8 +83,9 @@ sendo processados; com `--check`, itens fora do esperado), `2` uso inválido.
 | `/dev-retro` | mede as execuções e propõe melhorias; só aplica com aprovação |
 
 - Regras comuns: `claude/skills/shared/core.md`, injetado junto com o estado do projeto por `shared/scripts/context.py` (precisa de `python3`).
-- Métricas: `python3 claude/skills/shared/scripts/metrics.py [--since AAAA-MM-DD] [--compare docs/dev-workflow/metrics/<snapshot>.json]`. Lê os transcripts locais e só conta.
+- Métricas: `python3 claude/skills/shared/scripts/metrics.py [--since AAAA-MM-DD] [--compare docs/dev-workflow/metrics/<snapshot>.json]`. Lê os transcripts locais e só conta. Com `--all`, soma todas as sessões (modelo, faixa de contexto e origem estimada da saída).
 - Plugin: `scripts/build-plugin.sh` gera `dist/dev-workflow/` a partir de `claude/` e `plugin/`. Publicar é manual. Use skills de usuário **ou** o plugin, não os dois.
+- Plugin antigo: se uma sessão listar `dev-workflow:*`, remova o `dev-workflow` enviado em "My Uploads" na conta do claude.ai usada por aquele perfil; a sincronização o retira na sessão seguinte.
 - Orçamento: cada `SKILL.md` e o `core.md` têm no máximo 4500 bytes (`tests/test_workflow.sh`).
 
 ## Verificar o estado

@@ -496,6 +496,44 @@ Testes: TEST-026 métricas sobre transcript sintético; TEST-027 `context.py` em
 | RISK-010 | Condensar instruções remove uma regra útil | 3×3 = 9 MEDIUM | Regras de autorização, evidência e estados preservadas; comparar métricas e rodar `/dev-retro` após 10 execuções |
 | RISK-011 | Falha no comando injetado aborta a skill | 2×4 = 8 MEDIUM | `context.py` sempre sai com 0; teste; sem dependências além de python3 |
 
+### Emenda 6 — Redução de gasto de tokens (2026-12-16, **APPROVED pelo usuário em 2026-12-16**)
+
+**Diagnóstico** (transcripts dos dois perfis desde 2026-12-01, sem `/tmp`: 99 transcripts, 4.881 chamadas; contagem pontual, ainda não reproduzível pelo repositório):
+
+| Item | Medido |
+|---|---|
+| Tokens | leitura de cache 752,6 M; escrita de cache 17,5 M; saída 4,7 M |
+| D10 contexto grande | 90% da leitura de cache vem de chamadas com contexto > 100 mil; 46% de chamadas com 200 mil ou mais (27% das chamadas) |
+| D11 plugin antigo | `dev-workflow` 1.0.0 sincronizado no perfil terminal convive com as skills do repositório: skills e agentes duplicados; `dev-planning` carrega ~13 KB (2 KB no repositório) e manda ler mais ~21 KB de referências |
+| D12 sem visão geral | `metrics.py` só mede execuções `dev-*`; não separa a origem da saída |
+| Descartado | subagentes: < 5% da saída e < 1% da leitura de cache; contexto fixo da 1ª chamada: ~42 a 44 mil (mediana), parcela menor |
+
+| Requisito | Descrição |
+|---|---|
+| REQ-027 | `metrics.py --all` agrega todas as sessões (modelo, faixa de contexto, origem estimada da saída: texto, ferramenta, raciocínio) e salva baseline, só com contagens |
+| REQ-028 | Cada skill `dev-*` existe uma única vez em cada perfil |
+| REQ-029 | O contexto de uma sessão longa é limitado por configuração versionada ou por orientação explícita de `/clear` no encerramento das skills |
+| REQ-030 | Redução da saída aplicada só à origem dominante medida no REQ-027 |
+
+| Etapa | Conteúdo | Requisitos | Testes | Aceitação |
+|---|---|---|---|---|
+| STEP-017 | `metrics.py --all` e `metrics/baseline-tokens-<data>.json` | REQ-027 | TEST-032 | totais conferem com transcript sintético; nenhum conteúdo de conversa na saída |
+| STEP-018 | Remover o plugin 1.0.0 (ação do usuário na conta; o repo documenta no README) | REQ-028 | TEST-033 | sessão nova lista só `/dev-*`, sem `dev-workflow:*` |
+| STEP-019 | Limite de contexto: confirmar na documentação o ajuste de auto-compact e aplicá-lo em `claude/profiles/`; no encerramento do `core.md`, sugerir `/clear` entre etapas | REQ-029 | TEST-034, TEST-029 | sessão real compacta no limite escolhido; `core.md` ≤ 4500 bytes |
+| STEP-020 | Saída: ajuste conforme o baseline (esforço por skill ou perfil, regras de resposta) | REQ-030 | TEST-035 | hipótese e antes/depois registrados; sem piora nos pareceres |
+
+Ordem: 017 → 018 → 019 → 020 (018 não depende de 017). Testes: TEST-032 transcript sintético; TEST-033 manual; TEST-034 manual em sessão real; TEST-035 `metrics.py --compare` com ≥ 5 execuções.
+
+**Metas** (conferir 7 dias após o STEP-019): chamadas com contexto ≥ 200 mil de 27% para < 10%; mediana de leitura de cache por chamada 30% menor. Meta de saída: definir após o STEP-017.
+
+| ID | Risco | P×I | Mitigação / rollback |
+|---|---|---|---|
+| RISK-012 | Compactar cedo perde contexto e gera releitura e retrabalho | 3×3 = 9 | começar conservador (~150 mil); medir; reverter o settings |
+| RISK-013 | Menos esforço piora código e revisão | 3×4 = 12 | não reduzir em `dev-review` e `dev-security`; comparar pareceres |
+| RISK-014 | O ajuste de auto-compact não existir como esperado | 2×2 = 4 | STEP-019 fica só com a orientação de `/clear` |
+
+**Suposições e pendências:** o plugin 1.0.0 não é necessário em outro dispositivo (confirmar); o ajuste de auto-compact não foi verificado. Fora de escopo: publicar o plugin 2.0.0 e trocar o modelo padrão (Opus teve 35% das chamadas no período, apesar do padrão `sonnet`; é escolha de uso).
+
 ## 14. Critérios gerais de conclusão
 
 - Todos os STEPs em `APPROVED` após revisão.

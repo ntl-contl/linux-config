@@ -5,6 +5,8 @@ Somente leitura. Não grava nem imprime conteúdo de conversa: só contagens.
 
 Uso:
   metrics.py                      resumo por skill
+  metrics.py --all [--json]       todas as sessões, com ou sem dev-*: modelo,
+                                  faixa de contexto e origem estimada da saída
   metrics.py --since 2026-12-15   só execuções a partir da data
   metrics.py --until 2026-12-14   só execuções até a data (inclusive)
   metrics.py --json               saída em JSON (para guardar snapshots)
@@ -252,6 +254,120 @@ def collect(include_tmp=False):
     return results
 
 
+# Faixas de contexto por chamada: (limite superior, rótulo).
+BANDS = [(50_000, "<50k"), (100_000, "50-100k"), (150_000, "100-150k"),
+         (200_000, "150-200k"), (float("inf"), "200k+")]
+TOKENS = ("output_tokens", "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+# Calibrada nas chamadas reais sem thinking (RVW-021); só reparte a saída.
+CHARS_PER_TOKEN = 2.13
+
+
+def block_chars(block):
+    """(origem, identidade, tamanho) de um bloco de resposta; None se não conta."""
+    kind = block.get("type")
+    if kind == "text":
+        text = block.get("text", "")
+        return "texto", text, len(text)
+    if kind == "tool_use":
+        return "ferramenta", block.get("id"), len(json.dumps(block.get("input", {}), ensure_ascii=False))
+    return None
+
+
+def overview(include_tmp=False, since=None, until=None):
+    """Todas as chamadas à API, uma vez por id (o transcript repete por bloco e
+    a mesma sessão pode existir nos dois perfis). Só contagens saem daqui."""
+    calls, sessions = {}, set()
+    for base in config_dirs():
+        root = os.path.join(base, "projects")
+        paths = glob.glob(os.path.join(root, "*", "*.jsonl"))
+        paths += glob.glob(os.path.join(root, "*", "*", "subagents", "**", "agent-*.jsonl"), recursive=True)
+        for path in sorted(paths):
+            parts = os.path.relpath(path, root).split(os.sep)
+            if not include_tmp and parts[0].startswith("-tmp"):
+                continue
+            for record in read_jsonl(path):
+                message = record.get("message") or {}
+                usage, mid = message.get("usage"), message.get("id")
+                date = str(record.get("timestamp") or "")[:10]
+                if record.get("type") != "assistant" or not usage or not mid:
+                    continue
+                if message.get("model") == "<synthetic>" or (since and date < since) or (until and date > until):
+                    continue
+                sessions.add(parts[1].removesuffix(".jsonl"))
+                call = calls.setdefault(mid, {"usage": {}, "blocks": {}, "date": date,
+                                              "model": message.get("model") or "?",
+                                              "subagent": len(parts) > 2, "thinking": False})
+                if usage.get("output_tokens", 0) >= call["usage"].get("output_tokens", 0):
+                    call["usage"] = usage
+                content = message.get("content")
+                for block in content if isinstance(content, list) else []:
+                    if isinstance(block, dict) and block.get("type") in ("thinking", "redacted_thinking"):
+                        call["thinking"] = True
+                    found = block_chars(block) if isinstance(block, dict) else None
+                    if found:
+                        call["blocks"][found[:2]] = found[2]
+    return summarize_calls(list(calls.values()), len(sessions))
+
+
+def summarize_calls(calls, sessions):
+    def group(key, labels=None):
+        table = {}
+        for label in labels or sorted({key(c) for c in calls}):
+            chosen = [c for c in calls if key(c) == label]
+            table[label] = {"calls": len(chosen)}
+            for token in TOKENS:
+                table[label][token] = sum(c["usage"].get(token, 0) or 0 for c in chosen)
+        return table
+
+    def context(call):
+        return sum(call["usage"].get(k, 0) or 0 for k in TOKENS[1:])
+
+    origin = {"texto": 0, "ferramenta": 0, "raciocinio": 0}
+    for call in calls:
+        chars = {"texto": 0, "ferramenta": 0}
+        for (kind, _), size in call["blocks"].items():
+            chars[kind] += size
+        output = call["usage"].get("output_tokens", 0) or 0
+        total = sum(chars.values())
+        # O texto do raciocínio não serve para medir: nas chamadas com thinking
+        # ele é o que sobra da saída; sem thinking, a saída toda é visível.
+        visible = min(output, total / CHARS_PER_TOKEN) if call["thinking"] else output
+        for kind, size in chars.items():
+            origin[kind] += round(visible * size / total) if total else 0
+        if call["thinking"]:
+            origin["raciocinio"] += output - round(visible)
+
+    dates = sorted(c["date"] for c in calls if c["date"])
+    return {
+        "from": dates[0] if dates else None,
+        "to": dates[-1] if dates else None,
+        "sessions": sessions,
+        "total": group(lambda c: "total", ["total"])["total"],
+        "median_cache_read": int(statistics.median(c["usage"].get(TOKENS[3], 0) or 0 for c in calls)) if calls else 0,
+        "by_model": group(lambda c: c["model"]),
+        "by_context": group(lambda c: next(name for top, name in BANDS if context(c) < top), [n for _, n in BANDS]),
+        "by_agent": group(lambda c: "subagente" if c["subagent"] else "principal", ["principal", "subagente"]),
+        "output_origin_estimate": origin,
+    }
+
+
+def render_overview(data):
+    if not data["total"]["calls"]:
+        return "Nenhuma chamada encontrada."
+    header = ["", "chamadas", "tok_saida", "tok_input", "cache_escr", "cache_leit"]
+    rows = [["total"] + [data["total"][k] for k in ("calls",) + TOKENS]]
+    for title, key in (("modelo", "by_model"), ("contexto", "by_context"), ("agente", "by_agent")):
+        rows += [[f"{title} {name}"] + [v[k] for k in ("calls",) + TOKENS] for name, v in data[key].items()]
+    widths = [max(len(str(row[i])) for row in [header] + rows) for i in range(len(header))]
+    lines = ["  ".join(str(v).rjust(w) if i else str(v).ljust(w) for i, (v, w) in enumerate(zip(row, widths))) for row in [header] + rows]
+    origin = data["output_origin_estimate"]
+    total = sum(origin.values()) or 1
+    lines.append("saída por origem (estimativa): " + ", ".join(f"{k} {v / total:.0%}" for k, v in origin.items()))
+    large = data["by_context"]["200k+"]["calls"] / data["total"]["calls"]
+    lines.append(f"sessões: {data['sessions']}; mediana de cache lido por chamada: {data['median_cache_read']}; chamadas 200k+: {large:.0%}")
+    return "\n".join(lines)
+
+
 def aggregate(runs):
     table = {}
     for skill in sorted({r["skill"] for r in runs}):
@@ -315,7 +431,15 @@ def main():
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--compare", metavar="SNAPSHOT.json")
     parser.add_argument("--include-tmp", action="store_true", help="inclui sessões abertas em /tmp")
+    parser.add_argument("--all", action="store_true", help="visão de todas as sessões")
     args = parser.parse_args()
+
+    if args.all:
+        if args.compare:
+            parser.error("--all não aceita --compare")
+        data = overview(args.include_tmp, args.since, args.until)
+        print(json.dumps(data, indent=2, sort_keys=True) if args.json else render_overview(data))
+        return 0
 
     runs = [
         r for r in collect(args.include_tmp)
