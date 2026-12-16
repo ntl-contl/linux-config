@@ -299,6 +299,92 @@ t_context_ids_em_estado_cheio() { # TEST-027, REV-044
     grep -q 'Próximos IDs livres: STEP-013' <<<"${out}" || fail "perdeu os próximos IDs"
 }
 
+t_status_curto_e_registros_em_steps() { # TEST-036
+    require_python3
+    local docs="${SANDBOX}/proj/docs/dev-workflow" out f
+    ! grep -q 'registro$' "${SKILLS}/shared/templates/STATUS.md" || fail "template guarda registro no STATUS"
+    for f in shared/core.md dev-code/SKILL.md dev-review/SKILL.md; do
+        grep -q 'steps/STEP-' "${SKILLS}/${f}" || fail "${f} sem steps/"
+    done
+    mkdir -p "${docs}/steps"
+    printf '| STEP-001 | a | APPROVED | - |\n| STEP-002 | b | IMPLEMENTED | 001 |\n' > "${docs}/STATUS.md"
+    printf '## STEP-002\nTEST-007 REV-004\n' > "${docs}/steps/STEP-002.md"
+    out="$(cd "${SANDBOX}/proj" && python3 "${SCRIPTS}/context.py" code)"
+    grep -q '2 registradas, 1 não aprovadas' <<<"${out}" || fail "contagem de etapas"
+    grep -q 'TEST-008' <<<"${out}" || fail "próximo ID ignora steps/"
+}
+
+t_context_etapa_alvo() { # TEST-037
+    require_python3
+    local proj="${SANDBOX}/proj" docs="${SANDBOX}/proj/docs/dev-workflow" out i
+    mkdir -p "${docs}/reviews" "${docs}/steps"
+    run_context() { out="$(cd "${proj}" && python3 "${SCRIPTS}/context.py" "$1")" || fail "saiu com erro"; }
+    block() { sed -n '/^## Etapa-alvo/,/^## Template/p' <<<"${out}"; }
+    printf '%s\n' '| STEP-001 | a | APPROVED | - |' '| STEP-002 | b | BLOCKED | 001 |' \
+        '| STEP-003 | c | PENDING | 001, 002 |' '| STEP-004 | d | PENDING | 001 |' \
+        '| STEP-005 | e | IMPLEMENTED | - |' > "${docs}/STATUS.md"
+    printf '%s\n' '# R' '## Emenda 1' '| STEP-004 | antiga |' '## Emenda 2' 'risco-novo' '| STEP-004 | nova |' \
+        '### STEP-005 — e' 'criterio-cinco' '## Fim' 'fora-da-secao' > "${docs}/ROADMAP.md"
+    printf '# RVW-001 — STEP-004\n' > "${docs}/reviews/RVW-001.md"
+    printf '# RVW-002 — STEP-004\n' > "${docs}/reviews/RVW-002.md"
+    printf '# RVW-003 — STEP-005 (outra etapa)\nSTEP-004\n' > "${docs}/reviews/RVW-003.md"
+
+    run_context code
+    grep -q '^STEP-004 — primeira PENDING' <<<"${out}" || fail "escolheu etapa errada (dependência bloqueada)"
+    grep -q 'risco-novo' <<<"${out}" || fail "sem a seção da etapa"
+    grep -q 'também aparece a partir das linhas 2' <<<"${out}" || fail "não avisou a duplicata"
+    grep -q 'reviews/RVW-002.md' <<<"${out}" || fail "última revisão errada"
+    grep -q 'steps/STEP-004.md (sem registro)' <<<"${out}" || fail "registro"
+
+    sed -i 's/| d | PENDING/| d | CHANGES_REQUESTED/' "${docs}/STATUS.md"
+    git -C "${proj}" init -q
+    git -C "${proj}" add -A
+    git -C "${proj}" -c user.name=t -c user.email=t@t commit -qm base
+    printf 'x\n' >> "${docs}/ROADMAP.md"
+    run_context review
+    grep -q '^STEP-005 — primeira IMPLEMENTED' <<<"${out}" || fail "review escolheu etapa errada"
+    grep -q 'criterio-cinco' <<<"${out}" || fail "seção por título"
+    ! block | grep -q 'fora-da-secao' || fail "passou do fim da seção"
+    grep -q '1 file changed' <<<"${out}" || fail "sem diff --stat"
+    run_context code
+    grep -q '^STEP-004 — primeira CHANGES_REQUESTED' <<<"${out}" || fail "não priorizou CHANGES_REQUESTED"
+
+    { printf '## Grande\n'; for ((i = 0; i < 3000; i++)); do printf 'linha %d xxxxxxxxxxxxxxxxxxxx\n' "$i"; done
+      printf '| STEP-004 | no-fim |\n'; } > "${docs}/ROADMAP.md"
+    run_context code
+    grep -q 'seção truncada' <<<"${out}" || fail "sem aviso de corte"
+    grep -q 'no-fim' <<<"${out}" || fail "corte perdeu a linha da etapa"
+    (( $(block | wc -m) <= 6001 )) || fail "bloco sem limite: $(block | wc -m)"
+
+    printf '| STEP-001 | a | APPROVED | - |\n' > "${docs}/STATUS.md"
+    run_context code
+    grep -q 'Sem etapa-alvo' <<<"${out}" || fail "sem etapa elegível"
+    run_context planning
+    ! grep -q 'Etapa-alvo' <<<"${out}" || fail "outras skills não recebem etapa"
+
+    # REV-051: estado anotado conta; título que começa por um estado, não.
+    local state
+    for state in 'CHANGES_REQUESTED (REV-001)' '**CHANGES_REQUESTED**' '`CHANGES_REQUESTED` — RVW-001'; do
+        printf '| STEP-001 | IN_PROGRESS na skill | %s | - |\n| STEP-002 | b | PENDING | - |\n' "${state}" > "${docs}/STATUS.md"
+        run_context code
+        grep -q '^STEP-001 — primeira CHANGES_REQUESTED' <<<"${out}" || fail "estado anotado: ${state}"
+    done
+    # REV-053
+    printf '| STEP-001 | a | PENDING | - |\n| STEP-002 | b | IN_PROGRESS | - |\n' > "${docs}/STATUS.md"
+    run_context code
+    grep -q '^STEP-002 — primeira IN_PROGRESS' <<<"${out}" || fail "IN_PROGRESS antes de PENDING"
+    # REV-052
+    printf '%s\n' '### STEP-002 — b' 'texto' '## Emenda' '| STEP-002 | muda |' > "${docs}/ROADMAP.md"
+    run_context code
+    grep -q 'em tabela nas linhas 4' <<<"${out}" || fail "emenda em tabela sem aviso"
+    # REV-054
+    rm "${docs}/STATUS.md"
+    run_context review
+    grep -q '^git diff --stat HEAD' <<<"${out}" || fail "review sem tabela omitiu o diff"
+    run_context code
+    ! grep -q 'Etapa-alvo' <<<"${out}" || fail "code sem tabela não tem etapa"
+}
+
 t_build_plugin() { # TEST-031
     local out="${SANDBOX}/dist"
     "${REPO_ROOT}/scripts/build-plugin.sh" "${out}" >/dev/null || fail "build falhou"
@@ -335,4 +421,6 @@ run_test "TEST-026 --compare só com execuções novas" t_metrics_compare_so_exe
 run_test "TEST-027 lições recentes sobrevivem ao limite" t_context_mantem_licoes_recentes
 run_test "TEST-026 snapshot só com o período vigente" t_metrics_snapshot_periodo_vigente
 run_test "TEST-027 próximos IDs com estado cheio" t_context_ids_em_estado_cheio
+run_test "TEST-036 STATUS curto e registros em steps/" t_status_curto_e_registros_em_steps
+run_test "TEST-037 etapa-alvo em context.py" t_context_etapa_alvo
 finish_tests

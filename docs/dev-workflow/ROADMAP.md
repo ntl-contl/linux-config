@@ -534,6 +534,45 @@ Ordem: 017 → 018 → 019 → 020 (018 não depende de 017). Testes: TEST-032 t
 
 **Suposições e pendências:** o plugin 1.0.0 não é necessário em outro dispositivo (confirmar); o ajuste de auto-compact não foi verificado. Fora de escopo: publicar o plugin 2.0.0 e trocar o modelo padrão (Opus teve 35% das chamadas no período, apesar do padrão `sonnet`; é escolha de uso).
 
+### Emenda 7 — Leitura de artefatos pelas skills (2026-12-16, **APPROVED pelo usuário em 2026-12-16**)
+
+Objetivo: menos tokens novos e menos tempo por execução `dev-*`, sem perder qualidade dos pareceres. Porte M. Suposição: "desempenho" é tempo e tokens, não qualidade.
+
+**Diagnóstico** (`metrics.py --since 2026-12-14`, medianas; n = 4 a 6, indicativo):
+
+| Skill | tok_novos | chars_artef | seg |
+|---|---|---|---|
+| dev-code | 70.795 | 13.180 | 179 |
+| dev-planning | 39.817 | 13.647 | 62 |
+| dev-review | 101.688 | 32.728 | 169 |
+
+- D13: `STATUS.md` tem 294 linhas / 30 KB, quase tudo registro por etapa; o núcleo pede "curto".
+- D14: `context.py` não entrega a etapa-alvo; `dev-code` e `dev-review` a procuram em `ROADMAP.md` (47 KB) e `STATUS.md`.
+- Contexto: chamadas 200k+ caíram de 27% para 11% desde 2026-12-14, mas o período é quase todo anterior ao STEP-019; não atribuir.
+- Saída (desde 2026-12-16): ferramenta 58%, raciocínio 26%, texto 15% (estimativa).
+
+| Requisito | Descrição |
+|---|---|
+| REQ-031 | `STATUS.md` guarda só estado atual e uma linha por etapa; o registro de execução vai para `steps/STEP-nnn.md`; o histórico é movido, não reescrito |
+| REQ-032 | `context.py code` e `review` injetam a etapa-alvo (seção do roadmap, caminho do registro e da última RVW), com saída limitada a 6.000 caracteres; `review` inclui `git diff --stat` |
+
+| Etapa | Conteúdo | Requisitos | Testes | Aceitação |
+|---|---|---|---|---|
+| STEP-021 | Salvar snapshot "antes"; ajustar `core.md`, `dev-code`, `dev-review` e templates; migrar o `STATUS.md` deste repo | REQ-031 | TEST-036, TEST-029 | `STATUS.md` ≤ 100 linhas; toda linha removida está em `steps/`; `context.py` lista as mesmas etapas pendentes; `core.md` ≤ 4500 bytes |
+| STEP-022 | Etapa-alvo em `context.py` | REQ-032 | TEST-037, TEST-027 | escolhe a etapa certa; sem etapa, seção duplicada ou arquivo gigante: saída limitada e rc 0 |
+
+- A etapa-alvo sai do `STATUS.md`, nunca de `$ARGUMENTS` no comando injetado (evita injeção de shell). Se o usuário pedir outra etapa, a skill lê como hoje.
+- Ordem: 021 → 022 → STEP-020. O STEP-020 (saída e `effort` por skill; confirmar o frontmatter na documentação) mede depois, para não misturar efeitos.
+- Metas, com ≥ 5 execuções por skill (`metrics.py --compare`): `chars_artef` de `dev-review` −50%; `tok_novos` de `dev-code` e `dev-review` −30%.
+- TEST-036: migração sem perda (comparação de linhas, manual) e `context.py` sobre o formato novo. TEST-037: fixtures sintéticas em `tests/`.
+
+| ID | Risco | P×I | Mitigação / rollback |
+|---|---|---|---|
+| RISK-015 | Perder histórico na migração | 2×3 = 6 | mover por etapa e comparar linhas; `git restore docs/` e remover `steps/` |
+| RISK-016 | Etapa-alvo errada leva a revisar ou implementar outra coisa | 2×4 = 8 | saída diz qual etapa e por quê; o pedido do usuário prevalece |
+
+Superfícies: texto de artefatos injetado na skill continua limitado e não segue link para fora do projeto. Sem migration, dependência ou configuração nova. Fora de escopo: dividir `ROADMAP.md` e `REVIEW.md` antigos.
+
 ## 14. Critérios gerais de conclusão
 
 - Todos os STEPs em `APPROVED` após revisão.

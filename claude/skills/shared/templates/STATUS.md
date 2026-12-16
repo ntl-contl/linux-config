@@ -8,7 +8,5 @@
 |---|---|---|---|
 | STEP-001 | [título] | PENDING | — |
 
-## STEP-001 — registro
-- **Arquivos:**
-- **Testes:** comando → resultado
-- **Pendências e pontos de atenção para a revisão:**
+## Pendências abertas
+- (só o que está em aberto; o registro de cada etapa vai em `steps/`)

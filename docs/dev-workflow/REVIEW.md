@@ -2010,3 +2010,6 @@ Observação: esta correção **não passou por revisão independente** (mudanç
 | [RVW-022](reviews/RVW-022.md) | STEP-017 | APPROVED_WITH_RECOMMENDATIONS | REV-048 |
 | [RVW-023](reviews/RVW-023.md) | STEP-018 | APPROVED | — |
 | [RVW-024](reviews/RVW-024.md) | STEP-019 | BLOCKED (falta TEST-034) | — |
+| [RVW-025](reviews/RVW-025.md) | STEP-021 | APPROVED_WITH_RECOMMENDATIONS | REV-049, REV-050 |
+| [RVW-026](reviews/RVW-026.md) | STEP-022 | CHANGES_REQUESTED | REV-051 a REV-054 |
+| [RVW-027](reviews/RVW-027.md) | STEP-022 | APPROVED | REV-055 (INFO) |

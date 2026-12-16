@@ -1,0 +1,62 @@
+{
+  "from": "2026-12-14",
+  "last_start": "2026-12-16T16:37:15.754000+00:00",
+  "skills": {
+    "dev-code": {
+      "agents": 1,
+      "api_calls": 12,
+      "artifact_chars": 13180,
+      "cache_read_tokens": 566378,
+      "fresh_input_tokens": 70795,
+      "instruction_chars": 6945,
+      "outcomes": {
+        "BLOCKED": 1,
+        "IMPLEMENTED": 3
+      },
+      "output_tokens": 10224,
+      "peak_context": 75093,
+      "runs": 4,
+      "seconds": 179,
+      "tool_calls": 22,
+      "tool_errors": 0
+    },
+    "dev-planning": {
+      "agents": 1,
+      "api_calls": 7,
+      "artifact_chars": 16637,
+      "cache_read_tokens": 421455,
+      "fresh_input_tokens": 42951,
+      "instruction_chars": 9858,
+      "outcomes": {
+        "IMPLEMENTED": 1,
+        "PENDING_APPROVAL": 4
+      },
+      "output_tokens": 8940,
+      "peak_context": 74773,
+      "runs": 6,
+      "seconds": 69,
+      "tool_calls": 10,
+      "tool_errors": 0
+    },
+    "dev-review": {
+      "agents": 1,
+      "api_calls": 10,
+      "artifact_chars": 32728,
+      "cache_read_tokens": 334027,
+      "fresh_input_tokens": 101688,
+      "instruction_chars": 7338,
+      "outcomes": {
+        "APPROVED_WITH_RECOMMENDATIONS": 1,
+        "BLOCKED": 1,
+        "CHANGES_REQUESTED": 3
+      },
+      "output_tokens": 11128,
+      "peak_context": 79347,
+      "runs": 5,
+      "seconds": 169,
+      "tool_calls": 15,
+      "tool_errors": 0
+    }
+  },
+  "to": "2026-12-16"
+}

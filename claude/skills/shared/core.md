@@ -18,7 +18,7 @@ Só declare validado o que foi executado ou lido nesta execução: comando, resu
 - **G**: arquitetura, migration, segurança ou contrato público. Fluxo completo, riscos (P×I, 1–5) com mitigação e rollback, e análise especializada.
 
 ## Artefatos (`docs/dev-workflow/`, ou a convenção do projeto)
-`ROADMAP.md`, `STATUS.md` (curto: estado atual e uma linha por etapa), `DECISIONS.md` (só decisões não triviais), `REVIEW.md` (índice) + `reviews/RVW-NNN.md`, `DEBUG.md`, `SECURITY.md`, `RELEASE.md`, `LESSONS.md`.
+`ROADMAP.md`, `STATUS.md` (curto: estado atual, uma linha por etapa e pendências abertas), `steps/STEP-NNN.md` (registro de execução da etapa), `DECISIONS.md` (só decisões não triviais), `REVIEW.md` (índice) + `reviews/RVW-NNN.md`, `DEBUG.md`, `SECURITY.md`, `RELEASE.md`, `LESSONS.md`.
 - Arquivo com mais de ~300 linhas: localize com `grep -n '^#'` e leia só a seção necessária.
 - Acrescente; não reescreva histórico. Não crie documento vazio. Não duplique o mesmo registro em dois arquivos.
 
