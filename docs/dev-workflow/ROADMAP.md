@@ -578,6 +578,7 @@ Superfícies: texto de artefatos injetado na skill continua limitado e não segu
 | Etapa | Título | Requisitos | Testes | Critério |
 |---|---|---|---|---|
 | STEP-023 | Hooks, `permissions`, perfil único e `--only claude <perfil>` | — | `test_modules`, `test_install` | hooks bloqueiam o que devem e liberam o resto; todo hook do `settings.json` existe; perfil sem nome vai para `~/.claude`; `./tests/run.sh` rc 0 |
+| STEP-024 | Agentes enxutos e ajustes de qualidade nas skills | — | `test_workflow` | agentes sem bloco duplicado; skills ≤ 4500 bytes; `./tests/run.sh` rc 0 |
 
 ## 14. Critérios gerais de conclusão
 

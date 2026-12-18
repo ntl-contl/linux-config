@@ -12,6 +12,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `jq` em `packages/apt.txt`.
 
 ### Changed
+- Agentes com bloco comum condensado (cerca de 20% menores); `dev-review` e `dev-security` delegam aos agentes em porte G; `dev-code` testa primeiro o que mudou; `dev-planning` exige verificação por critério; `effort` por skill (`high` em planning, review, security e debug; `low` em docs).
 - Um único `claude/settings.json` e um único conjunto de config para todos os perfis (antes: `profiles/default` e `profiles/terminal`).
 
 ### Migração
