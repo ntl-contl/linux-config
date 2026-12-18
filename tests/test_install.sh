@@ -47,6 +47,8 @@ expected_pairs() { # [repo] [módulos...]
         set -euo pipefail
         unset _DOTFILES_COMMON_LOADED
         REPO_DIR="${repo}"
+        # shellcheck disable=SC2206,SC2034
+        CLAUDE_PROFILE_NAMES=(${EXPECTED_PROFILES:-default})
         # shellcheck source=SCRIPTDIR/../lib/common.sh
         source "${repo}/lib/common.sh"
         # shellcheck disable=SC2317  # chamada indiretamente pelos módulos
@@ -248,11 +250,11 @@ t013_qualquer_caminho() {
 t_rev013_orfaos() {
     local repo="${SANDBOX}/repo"
     copy_repo "${repo}"
-    "${repo}/install.sh" --only claude >/dev/null 2>&1
+    "${repo}/install.sh" --only claude default terminal >/dev/null 2>&1
     mv "${repo}/claude/skills/dev-docs" "${repo}/claude/skills/dev-documentation"
     ln -s /nao/existe "${HOME}/.claude/skills/quebrado-alheio"
     ln -s "${repo}/tmux/inexistente" "${HOME}/.orfao-na-raiz"   # dir não gerenciado pelo claude
-    RC=0; "${repo}/install.sh" --only claude >"${SANDBOX}/out" 2>"${SANDBOX}/err" || RC=$?
+    RC=0; "${repo}/install.sh" --only claude default terminal >"${SANDBOX}/out" 2>"${SANDBOX}/err" || RC=$?
     assert_eq "${RC}" 0 "código de saída ($(err))"
     [[ ! -L "${HOME}/.claude/skills/dev-docs" ]] || fail "órfão não removido em .claude"
     [[ ! -L "${HOME}/.claude-terminal/skills/dev-docs" ]] || fail "órfão não removido em .claude-terminal"
@@ -279,7 +281,7 @@ t_rev011_divergente() {
     printf 'backup do emacs\n' > "${HOME}/.claude/skills/dev-code/SKILL.md~"
     cp -r "${REPO_ROOT}/claude/skills/dev-code" "${HOME}/.claude-terminal/skills/dev-code"
     printf '\nmudança local\n' >> "${HOME}/.claude-terminal/skills/dev-code/SKILL.md"
-    install --only bash --only claude
+    install --only bash --only claude default terminal
     assert_eq "${RC}" 0 "código de saída"
     grep -q "${HOME}/.devenv não é link e difere do repositório" "${SANDBOX}/err" || fail "sem aviso do .devenv: $(err)"
     grep -q "${HOME}/.claude-terminal/skills/dev-code não é link e difere" "${SANDBOX}/err" || fail "sem aviso da skill alterada: $(err)"
@@ -306,7 +308,7 @@ t_rev010_dry_run_sem_permissao() {
 # Um item com erro não interrompe os demais; saída 1 e erro no resumo.
 t_erro_parcial_continua() {
     printf 'arquivo\n' > "${HOME}/.claude-terminal"     # pai dos destinos é um arquivo
-    install
+    install --only tmux --only bash --only claude default terminal
     assert_eq "${RC}" 1 "código de saída"
     assert_link_to "${HOME}/.tmux.conf" "${REPO_ROOT}/tmux/tmux.conf"
     assert_link_to "${HOME}/.claude/skills/dev-code" "${REPO_ROOT}/claude/skills/dev-code"
@@ -425,13 +427,15 @@ t020b_check_home_vazio_e_item_novo() {
     RC=0; (cd "${SANDBOX}" && "${repo}/install.sh" --check) >"${SANDBOX}/out" 2>"${SANDBOX}/err" || RC=$?
     assert_eq "${RC}" 1 "código de saída com skill nova"
     grep -E "AUSENTE +${HOME}/.claude/skills/nova" "${SANDBOX}/out" >/dev/null || fail "skill nova: $(out)"
-    assert_eq "$(check_value AUSENTE)" 2 "uma skill nova x 2 perfis"
+    assert_eq "$(check_value AUSENTE)" 1 "uma skill nova x 1 perfil"
 }
 
 # REV-029: ancestral do destino que é arquivo comum → ERRO (o instalador falharia).
 t020c_check_ancestral_arquivo() {
+    local EXPECTED_PROFILES="default terminal"
+    export EXPECTED_PROFILES
     printf 'não sou diretório\n' > "${HOME}/.claude-terminal"
-    install --check --only claude
+    install --check --only claude default terminal
     assert_eq "${RC}" 1 "código de saída do --check"
     local n; n="$(expected_pairs "${REPO_ROOT}" claude | grep -c -- "-> ${HOME}/.claude-terminal/")"
     assert_eq "$(check_value ERRO)" "${n}" "itens do perfil terminal em ERRO"
@@ -439,7 +443,7 @@ t020c_check_ancestral_arquivo() {
     grep -q 'não é um diretório' "${SANDBOX}/err" || fail "mensagem do ERRO: $(err)"
     [[ "$(cat "${HOME}/.claude-terminal")" == "não sou diretório" ]] || fail "o --check alterou o arquivo"
     # consistência: o instalador de fato falha nesse estado
-    install --only claude
+    install --only claude default terminal
     assert_eq "${RC}" 1 "o install.sh falha no mesmo estado que o --check marcou como ERRO"
 }
 

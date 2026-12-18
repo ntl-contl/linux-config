@@ -3,6 +3,7 @@ name: dev-docs
 description: Cria e mantém documentação técnica baseada no comportamento real do código.
 argument-hint: "[documento, módulo, API ou componente]"
 disable-model-invocation: true
+effort: low
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/../shared/scripts/context.py docs)
 ---
 

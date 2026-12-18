@@ -12,6 +12,10 @@
 
 **Verificação (confirme que a ferramenta existe antes):** `php artisan test`, `./vendor/bin/pint --test`, `./vendor/bin/phpstan analyse`, `composer audit`.
 
+**Testes sem TTY:** wrappers interativos (ex.: `core test`, `docker exec -it`) não funcionam aqui. Rode o PHPUnit direto: no host (`vendor/bin/phpunit <arquivo>`) ou no container (`cid=$(docker ps --format '{{.ID}} {{.Names}}' | grep <app> | awk '{print $1}'); docker exec -u "$(id -u):www-data" "$cid" php vendor/bin/phpunit <arquivo>`). Rode só o arquivo afetado primeiro, a suíte no fim.
+
+**Autoload:** se `vendor/composer/autoload_classmap.php` for versionado, ao criar classe/teste PHP rode `composer dump-autoload -o` e inclua os arquivos regenerados no commit.
+
 **Diagnóstico (somente leitura):** `storage/logs/laravel.log`, `php artisan about`, `route:list`, `queue:failed`, `migrate:status`, `DB::listen()`.
 
 **Release:** `composer.lock`, extensões PHP, `composer install --no-dev --optimize-autoloader`, caches de config/rota/view.

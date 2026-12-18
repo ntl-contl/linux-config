@@ -573,6 +573,12 @@ Objetivo: menos tokens novos e menos tempo por execução `dev-*`, sem perder qu
 
 Superfícies: texto de artefatos injetado na skill continua limitado e não segue link para fora do projeto. Sem migration, dependência ou configuração nova. Fora de escopo: dividir `ROADMAP.md` e `REVIEW.md` antigos.
 
+### Emenda 8 — Hooks, perfil único e permissões (2026-12-18, **pedido do usuário**)
+
+| Etapa | Título | Requisitos | Testes | Critério |
+|---|---|---|---|---|
+| STEP-023 | Hooks, `permissions`, perfil único e `--only claude <perfil>` | — | `test_modules`, `test_install` | hooks bloqueiam o que devem e liberam o resto; todo hook do `settings.json` existe; perfil sem nome vai para `~/.claude`; `./tests/run.sh` rc 0 |
+
 ## 14. Critérios gerais de conclusão
 
 - Todos os STEPs em `APPROVED` após revisão.

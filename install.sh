@@ -2,7 +2,7 @@
 #
 # install.sh — instala os dotfiles deste repositório como symlinks no HOME.
 #
-# Uso: ./install.sh [--dry-run] [--packages] [--only <módulo>]... [--uninstall | --check]
+# Uso: ./install.sh [--dry-run] [--packages] [--only <módulo> [perfil...]]... [--uninstall | --check]
 #
 # Funciona a partir de qualquer caminho de clone (REQ-017): os links
 # apontam para o diretório onde este script está. Nunca apaga dados:
@@ -30,6 +30,9 @@ Arquivos existentes são movidos para ~/.dotfiles-backup/ (nunca apagados).
 Opções:
   --dry-run         mostra o que seria feito, sem alterar nada
   --only <módulo>   limita a um módulo; pode repetir (${MODULES[*]})
+                    após "--only claude" podem vir nomes de perfil do Claude Code:
+                    ./install.sh --only claude trabalho  ->  ~/.claude-trabalho
+                    (sem nome: perfil default, em ~/.claude)
   --packages        instala os pacotes de packages/apt.txt (requer sudo), o TPM
                     e, depois dos links, os plugins do tmux
   --uninstall       remove os links que apontam para este repositório
@@ -65,12 +68,22 @@ UNINSTALL=0
 PACKAGES=0
 CHECK=0
 SELECTED=()
+CLAUDE_PROFILE_NAMES=()
+LAST_ONLY=""
 
 add_module() {
     is_module "$1" || usage_error "módulo desconhecido: '$1' (válidos: ${MODULES[*]})"
     local m
     for m in "${SELECTED[@]+"${SELECTED[@]}"}"; do [[ "${m}" == "$1" ]] && return 0; done
     SELECTED+=("$1")
+}
+
+add_profile() {
+    [[ "${LAST_ONLY}" == "claude" ]] || usage_error "argumento inesperado: '$1' (nomes de perfil só valem após '--only claude')"
+    [[ "$1" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || usage_error "nome de perfil inválido: '$1' (use letras minúsculas, números, - e _)"
+    local p
+    for p in "${CLAUDE_PROFILE_NAMES[@]+"${CLAUDE_PROFILE_NAMES[@]}"}"; do [[ "${p}" == "$1" ]] && return 0; done
+    CLAUDE_PROFILE_NAMES+=("$1")
 }
 
 while [[ $# -gt 0 ]]; do
@@ -81,11 +94,12 @@ while [[ $# -gt 0 ]]; do
         --check)     CHECK=1 ;;
         --only)
             [[ $# -ge 2 && -n "$2" ]] || usage_error "--only exige um módulo"
-            add_module "$2"
+            add_module "$2"; LAST_ONLY="$2"
             shift ;;
-        --only=*)    add_module "${1#--only=}" ;;
+        --only=*)    add_module "${1#--only=}"; LAST_ONLY="${1#--only=}" ;;
         -h|--help)   usage; exit 0 ;;
-        *)           usage_error "opção desconhecida: '$1'" ;;
+        -*)          usage_error "opção desconhecida: '$1'" ;;
+        *)           add_profile "$1" ;;
     esac
     shift
 done
@@ -95,6 +109,9 @@ if [[ "${UNINSTALL}" -eq 1 && "${PACKAGES}" -eq 1 ]]; then
 fi
 if [[ "${CHECK}" -eq 1 && ( "${UNINSTALL}" -eq 1 || "${PACKAGES}" -eq 1 ) ]]; then
     usage_error "--check não pode ser usado com --uninstall nem --packages"
+fi
+if [[ ${#CLAUDE_PROFILE_NAMES[@]} -eq 0 ]]; then
+    CLAUDE_PROFILE_NAMES=(default)
 fi
 if [[ ${#SELECTED[@]} -eq 0 ]]; then
     SELECTED=("${MODULES[@]}")

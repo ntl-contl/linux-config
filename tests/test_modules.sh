@@ -229,20 +229,20 @@ t_claude_items_contrato() {
     local items profile dir expected got
     items="$(collect_items claude_items)"
     [[ -n "$(expected_claude_names)" ]] || fail "repositório sem itens do claude"
-    for profile in .claude .claude-terminal; do
-        dir="${HOME}/${profile}"
-        expected="$(expected_claude_names | sed "s|.*|${REPO_ROOT}/claude/& -> ${dir}/&|")"
-        got="$(grep -F -- "-> ${dir}/" <<<"${items}" | grep -v '/settings.json$' | LC_ALL=C sort)"
-        assert_eq "${got}" "${expected}" "pares do perfil ${profile}"
-    done
-    # + 1 settings.json por perfil (t_claude_settings_por_perfil)
-    assert_eq "$(wc -l <<<"${items}")" "$(( 2 * $(expected_claude_names | wc -l) + 2 ))" "total de pares"
+    dir="${HOME}/.claude"
+    expected="$(expected_claude_names | sed "s|.*|${REPO_ROOT}/claude/& -> ${dir}/&|")"
+    got="$(grep -F -- "-> ${dir}/" <<<"${items}" | grep -v -e '/settings.json$' -e '/hooks/' | LC_ALL=C sort)"
+    assert_eq "${got}" "${expected}" "pares do perfil default"
+    # + settings.json e hooks (t_claude_settings_e_hooks)
+    local extra=$(( 1 + $(find "${REPO_ROOT}/claude/hooks" -name '*.sh' | wc -l) ))
+    assert_eq "$(wc -l <<<"${items}")" "$(( $(expected_claude_names | wc -l) + extra ))" "total de pares"
     if grep -qE '~ ->|/synced|/\.trash' <<<"${items}"; then fail "item gerenciado ou backup na lista: ${items}"; fi
 }
 
 # Repo falso com conteúdo que NÃO pode ser linkado: synced/, .trash/,
 # backup de editor, arquivo que não é .md, e sem CLAUDE.md.
 t_claude_ignora_conteudo_gerenciado() {
+    CLAUDE_PROFILE_NAMES=(default terminal)
     local repo="${SANDBOX}/repo"
     mkdir -p "${repo}/claude/skills/"{boa,synced/x,.trash/y} "${repo}/claude/agents"
     printf 'x\n' > "${repo}/claude/skills/boa/SKILL.md"
@@ -264,6 +264,7 @@ skills/boa -> .claude/skills/boa" "itens do repo falso"
 # TEST-009 — fonte única: a mesma skill nos dois perfis resolve para o
 # mesmo caminho no repositório.
 t009_fonte_unica_nos_dois_perfis() {
+    CLAUDE_PROFILE_NAMES=(default terminal)
     load_all
     install_module claude_items
     local name
@@ -284,6 +285,7 @@ t009_fonte_unica_nos_dois_perfis() {
 # TEST-010 — conteúdo gerenciado pelo Claude Code (synced/, .trash/) e
 # arquivos de estado do perfil ficam intactos na instalação e na remoção.
 t010_conteudo_gerenciado_intacto() {
+    CLAUDE_PROFILE_NAMES=(default terminal)
     local p
     for p in .claude .claude-terminal; do
         mkdir -p "${HOME}/${p}/skills/synced/sk" "${HOME}/${p}/skills/.trash/old" "${HOME}/${p}/plugins"
@@ -305,6 +307,7 @@ t010_conteudo_gerenciado_intacto() {
     # para que qualquer outro diretório criado por engano apareça na
     # comparação (REV-014).
     for p in .claude .claude-terminal; do
+        rmdir -- "${HOME}/${p}/hooks" || fail "${p}/hooks ausente ou não vazio após a remoção"
         rmdir -- "${HOME}/${p}/agents" || fail "${p}/agents ausente ou não vazio após a remoção"
     done
     after="$(snapshot "${HOME}")"
@@ -316,6 +319,7 @@ t010_conteudo_gerenciado_intacto() {
 # Estado real desta máquina: skills/agents como diretórios/arquivos reais
 # em ambos os perfis. Vão para backup com conteúdo intacto e viram links.
 t_claude_migracao_de_copias_reais() {
+    CLAUDE_PROFILE_NAMES=(default terminal)
     load_all
     local name p n
     n="$(expected_claude_names | grep -vc '^CLAUDE.md$')"
@@ -344,42 +348,129 @@ t_claude_migracao_de_copias_reais() {
 # settings.json por perfil (STEP-005)
 # ----------------------------------------------------------------------
 
-# Cada perfil recebe o SEU settings.json (não compartilhado, ADR-003).
-t_claude_settings_por_perfil() {
+# Um settings.json e os hooks, compartilhados por todos os perfis.
+t_claude_settings_e_hooks() {
     load_all
     local items
-    items="$(collect_items claude_items | grep '/settings.json$' | LC_ALL=C sort)"
-    assert_eq "${items}" "${REPO_ROOT}/claude/profiles/default/settings.json -> ${HOME}/.claude/settings.json
-${REPO_ROOT}/claude/profiles/terminal/settings.json -> ${HOME}/.claude-terminal/settings.json" "pares de settings"
+    items="$(collect_items claude_items | grep -e '/settings.json$' -e '/hooks/' | sed "s|${REPO_ROOT}/claude/||; s|${HOME}/||" | LC_ALL=C sort)"
+    assert_contains "${items}" "settings.json -> .claude/settings.json" "settings"
+    assert_contains "${items}" "hooks/guard-git.sh -> .claude/hooks/guard-git.sh" "hook"
     install_module claude_items
-    assert_link_to "${HOME}/.claude/settings.json" "${REPO_ROOT}/claude/profiles/default/settings.json"
-    assert_link_to "${HOME}/.claude-terminal/settings.json" "${REPO_ROOT}/claude/profiles/terminal/settings.json"
+    assert_link_to "${HOME}/.claude/settings.json" "${REPO_ROOT}/claude/settings.json"
+    assert_link_to "${HOME}/.claude/hooks/guard-git.sh" "${REPO_ROOT}/claude/hooks/guard-git.sh"
     assert_eq "${COUNT_ERRORS}" 0 "erros"
 }
 
-# Perfil sem settings.json no repo: nenhum item (o perfil continua com o
-# settings local, se existir).
+# Perfil extra: ~/.claude-<nome>, mesmos itens; sem nome, só o default.
+t_claude_perfis() {
+    load_all
+    CLAUDE_PROFILE_NAMES=(trabalho)
+    local items
+    items="$(collect_items claude_items)"
+    assert_contains "${items}" "-> ${HOME}/.claude-trabalho/settings.json" "perfil extra"
+    if grep -qF -- "-> ${HOME}/.claude/" <<<"${items}"; then fail "default instalado sem ser pedido"; fi
+    CLAUDE_PROFILE_NAMES=(default terminal)
+    items="$(collect_items claude_items)"
+    assert_contains "${items}" "-> ${HOME}/.claude/settings.json" "default"
+    assert_contains "${items}" "-> ${HOME}/.claude-terminal/settings.json" "terminal"
+    unset CLAUDE_PROFILE_NAMES
+}
+
+# Repo sem settings.json: nenhum item de settings.
 t_claude_settings_ausente() {
     local repo="${SANDBOX}/repo"
-    mkdir -p "${repo}/claude/profiles/terminal" "${repo}/claude/profiles/outro"
-    printf '{}\n' > "${repo}/claude/profiles/terminal/settings.json"
-    printf '{}\n' > "${repo}/claude/profiles/outro/settings.json"   # perfil não declarado
+    mkdir -p "${repo}/claude"
     REPO_DIR="${repo}"
     # shellcheck source=SCRIPTDIR/../modules/claude.sh
     source "${REPO_ROOT}/modules/claude.sh"
-    assert_eq "$(collect_items claude_items | sed "s|${repo}/claude/||; s|${HOME}/||")" \
-        "profiles/terminal/settings.json -> .claude-terminal/settings.json" "itens"
+    assert_eq "$(collect_items claude_items)" "" "itens"
+}
+
+# Hooks: bloqueiam o que devem e deixam passar o resto.
+t_claude_hooks() {
+    command -v jq >/dev/null || skip "jq ausente"
+    local h="${REPO_ROOT}/claude/hooks" rc cmd
+    guard() { RC=0; jq -n --arg c "$1" '{tool_input:{command:$c}}' | "${h}/guard-git.sh" >/dev/null 2>&1 || RC=$?; }
+    for cmd in 'git push --force origin x' 'git push -f' 'git reset --hard HEAD~1' 'git clean -fd' 'ls && git push --force-with-lease'; do
+        guard "${cmd}"; assert_eq "${RC}" 2 "deveria bloquear: ${cmd}"
+    done
+    for cmd in 'git status' 'git push origin feature/x' 'git commit -m "fix: a; b"' 'ls -la'; do
+        guard "${cmd}"; assert_eq "${RC}" 0 "deveria permitir: ${cmd}"
+    done
+    printf '{bad' > "${SANDBOX}/x.json"
+    RC=0; jq -n --arg f "${SANDBOX}/x.json" '{tool_input:{file_path:$f}}' | "${h}/post-edit-check.sh" >/dev/null 2>&1 || rc=$?
+    assert_eq "${rc:-0}" 2 "JSON inválido deve voltar ao Claude"
+    printf '{}' > "${SANDBOX}/x.json"
+    jq -n --arg f "${SANDBOX}/x.json" '{tool_input:{file_path:$f}}' | "${h}/post-edit-check.sh" || fail "JSON válido bloqueado"
+}
+
+# guard-secrets: bloqueia valor de segredo e arquivo de credencial.
+t_claude_hook_secrets() {
+    command -v jq >/dev/null || skip "jq ausente"
+    local h="${REPO_ROOT}/claude/hooks/guard-secrets.sh" fake
+    secret() { RC=0; jq -n --arg f "$1" --arg c "$2" '{tool_input:{file_path:$f,content:$c}}' | "${h}" >/dev/null 2>&1 || RC=$?; }
+    fake="gh""p_$(printf 'a%.0s' {1..36})"
+    secret /x/a.php "token=${fake}"; assert_eq "${RC}" 2 "token do GitHub"
+    secret /x/a.txt "-----BEGIN RSA PRIVATE ""KEY-----"; assert_eq "${RC}" 2 "chave privada"
+    secret /x/.env "A=1"; assert_eq "${RC}" 2 ".env"
+    secret /x/chave.pem "x"; assert_eq "${RC}" 2 ".pem"
+    secret /x/.env.example "A="; assert_eq "${RC}" 0 ".env.example liberado"
+    secret /x/a.php '<?php echo "oi";'; assert_eq "${RC}" 0 "código comum"
+    RC=0; jq -n --arg f /x/a.php --arg c "k=${fake}" '{tool_input:{file_path:$f,edits:[{new_string:$c}]}}' | "${h}" >/dev/null 2>&1 || RC=$?
+    assert_eq "${RC}" 2 "MultiEdit com segredo"
+}
+
+# session-context lista comandos detectados; stop-check pede registro uma vez.
+t_claude_hooks_sessao() {
+    command -v jq >/dev/null || skip "jq ausente"
+    command -v git >/dev/null || skip "git ausente"
+    local h="${REPO_ROOT}/claude/hooks" d="${SANDBOX}/proj" out
+    mkdir -p "${d}"
+    git -C "${d}" init -q
+    out="$(cd "${d}" && "${h}/session-context.sh")"
+    assert_eq "${out}" "" "projeto vazio: sem saída"
+    printf '{"scripts":{"test":"x","lint":"y"}}\n' > "${d}/package.json"
+    printf 'build:\n\ttrue\ntest:\n\ttrue\n' > "${d}/Makefile"
+    out="$(cd "${d}" && "${h}/session-context.sh")"
+    assert_contains "${out}" "npm scripts: lint, test" "npm"
+    assert_contains "${out}" "make: build,test" "make"
+
+    mkdir -p "${d}/docs/dev-workflow/steps"
+    printf '| STEP-001 | x | IN_PROGRESS | - |\n' > "${d}/docs/dev-workflow/STATUS.md"
+    git -C "${d}" add -A; git -C "${d}" -c user.name=t -c user.email=t@t commit -qm base
+    RC=0; echo '{}' | (cd "${d}" && "${h}/stop-check.sh") >/dev/null 2>&1 || RC=$?
+    assert_eq "${RC}" 0 "sem código alterado: não bloqueia"
+    printf 'x\n' > "${d}/codigo.txt"
+    RC=0; echo '{}' | (cd "${d}" && "${h}/stop-check.sh") >/dev/null 2>&1 || RC=$?
+    assert_eq "${RC}" 2 "código alterado sem registro: bloqueia"
+    RC=0; echo '{"stop_hook_active":true}' | (cd "${d}" && "${h}/stop-check.sh") >/dev/null 2>&1 || RC=$?
+    assert_eq "${RC}" 0 "stop_hook_active: não repete"
+    printf '# STEP-001\n' > "${d}/docs/dev-workflow/steps/STEP-001.md"
+    RC=0; echo '{}' | (cd "${d}" && "${h}/stop-check.sh") >/dev/null 2>&1 || RC=$?
+    assert_eq "${RC}" 0 "com registro: libera"
+}
+
+# Todo hook citado no settings.json existe, é executável e tem sintaxe válida.
+t_claude_settings_hooks_existem() {
+    command -v jq >/dev/null || skip "jq ausente"
+    local cmd name n=0
+    while IFS= read -r cmd; do
+        name="$(grep -oE '[a-z-]+\.sh' <<<"${cmd}")"
+        [[ -x "${REPO_ROOT}/claude/hooks/${name}" ]] || fail "hook ausente ou sem permissão de execução: ${name}"
+        bash -n "${REPO_ROOT}/claude/hooks/${name}" || fail "sintaxe inválida: ${name}"
+        n=$((n + 1))
+    done < <(jq -r '.hooks[][].hooks[].command' "${REPO_ROOT}/claude/settings.json")
+    [[ "${n}" -ge 5 ]] || fail "hooks no settings: ${n}"
+    local f
+    for f in "${REPO_ROOT}"/claude/hooks/*.sh; do
+        grep -q "${f##*/}" "${REPO_ROOT}/claude/settings.json" || fail "hook não registrado no settings: ${f##*/}"
+    done
 }
 
 # TEST-011 — settings válidos.
 t011_settings_json_validos() {
     require_python3
-    local f n=0
-    for f in "${REPO_ROOT}"/claude/profiles/*/settings.json; do
-        json_object "${f}" || fail "JSON inválido ou não é um objeto: ${f}"
-        n=$((n + 1))
-    done
-    assert_eq "${n}" 2 "arquivos de settings"
+    json_object "${REPO_ROOT}/claude/settings.json" || fail "settings.json inválido ou não é um objeto"
 }
 
 # Meta-teste: o validador usado pelo TEST-011 rejeita o que deve rejeitar.
@@ -446,7 +537,12 @@ run_test "claude ignora conteúdo gerenciado"             t_claude_ignora_conteu
 run_test "TEST-009 fonte única nos dois perfis"          t009_fonte_unica_nos_dois_perfis
 run_test "TEST-010 conteúdo gerenciado intacto"          t010_conteudo_gerenciado_intacto
 run_test "claude: migração de cópias reais"              t_claude_migracao_de_copias_reais
-run_test "claude: settings por perfil"                  t_claude_settings_por_perfil
+run_test "claude: settings e hooks"                     t_claude_settings_e_hooks
+run_test "claude: perfis nomeados"                      t_claude_perfis
+run_test "claude: hooks (guard-git e post-edit)"        t_claude_hooks
+run_test "claude: hook guard-secrets"                   t_claude_hook_secrets
+run_test "claude: hooks session-context e stop-check"   t_claude_hooks_sessao
+run_test "claude: settings referencia hooks existentes" t_claude_settings_hooks_existem
 run_test "claude: settings ausente no repo"             t_claude_settings_ausente
 run_test "TEST-011 settings.json válidos"               t011_settings_json_validos
 run_test "TEST-011b validador JSON sensível"           t011b_validador_json_sensivel

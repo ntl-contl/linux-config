@@ -292,7 +292,7 @@ t_install_packages_ignora_variaveis_herdadas() {
 t_install_packages_erro_nos_links_pula_plugins() {
     # REV-022: com erro nos links, os plugins não são instalados.
     printf 'arquivo, não diretório\n' > "${HOME}/.claude-terminal"
-    inst --packages
+    inst --packages --only tmux --only bash --only claude default terminal
     assert_eq "${RC}" 1 "código de saída"
     grep -q '^git clone' "${CALLS}" || fail "fase 1 não rodou: $(calls)"
     if grep -q '^install_plugins' "${CALLS}"; then fail "plugins instalados apesar dos erros nos links"; fi

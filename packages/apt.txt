@@ -15,3 +15,4 @@ curl
 # usados pelos testes do repositório (tests/)
 shellcheck
 python3
+jq

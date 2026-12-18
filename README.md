@@ -34,15 +34,25 @@ Depois, abra um terminal novo (ou `source ~/.bashrc`) e, dentro do tmux,
 |---|---|---|
 | `tmux` | `tmux/tmux.conf` | `~/.tmux.conf` |
 | `bash` | `bash/bashrc`, `bash/devenv` | `~/.bashrc`, `~/.devenv` |
-| `claude` | `claude/skills/<skill>/` | `~/.claude/skills/<skill>` e `~/.claude-terminal/skills/<skill>` |
-| | `claude/agents/<agent>.md` | `~/.claude/agents/` e `~/.claude-terminal/agents/` |
-| | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` e `~/.claude-terminal/CLAUDE.md` |
-| | `claude/profiles/default/settings.json` | `~/.claude/settings.json` |
-| | `claude/profiles/terminal/settings.json` | `~/.claude-terminal/settings.json` |
+| `claude` | `claude/skills/<skill>/` | `~/.claude/skills/<skill>` |
+| | `claude/agents/<agent>.md` | `~/.claude/agents/` |
+| | `claude/hooks/*.sh` | `~/.claude/hooks/` |
+| | `claude/CLAUDE.md`, `claude/settings.json` | `~/.claude/CLAUDE.md`, `~/.claude/settings.json` |
 
-Os dois perfis do Claude Code compartilham skills, agents e `CLAUDE.md`;
-só o `settings.json` é separado. O perfil `terminal` é o usado pelo alias
-`claude-alt` (`CLAUDE_CONFIG_DIR=~/.claude-terminal`).
+Um único conjunto de config do Claude Code (skills, agents, hooks, `CLAUDE.md`,
+`settings.json`). Sem nome, instala no perfil `default` (`~/.claude`). Para
+instalar outros perfis com a mesma config:
+
+```
+./install.sh --only claude trabalho        # ~/.claude-trabalho
+./install.sh --only claude default lab     # ~/.claude e ~/.claude-lab
+CLAUDE_CONFIG_DIR=~/.claude-trabalho claude
+```
+
+Hooks ativos: bloqueio de git destrutivo (`guard-git.sh`), de segredos e arquivos de credencial gravados (`guard-secrets.sh`; `permissions.deny` também bloqueia a leitura de `.env`, chaves e `~/.ssh`), checagem do arquivo
+editado (`post-edit-check.sh`), comandos de teste/lint detectados na sessão
+(`session-context.sh`) e lembrete de registro da etapa (`stop-check.sh`).
+Dependem de `jq`.
 
 Pacotes (`--packages`): `packages/apt.txt` (tmux, git, fzf, zoxide, curl,
 shellcheck, python3). Também clona o [TPM](https://github.com/tmux-plugins/tpm)

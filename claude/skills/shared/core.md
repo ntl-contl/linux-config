@@ -5,7 +5,9 @@
 
 ## Limites
 - Commit, push, tag, deploy, migration fora do ambiente local e operação destrutiva: só com pedido explícito.
-- Preserve alterações não commitadas. Sem `git reset/checkout/clean` destrutivo.
+- Preserve alterações não commitadas. Sem `git reset/checkout/clean` destrutivo (o hook `guard-git.sh` bloqueia).
+- Nunca reescreva histórico publicado (`commit --amend`, `rebase`, `reset`, `push --force`). Só reescreva commit comprovadamente local (`git rev-list --left-right --count origin/<branch>...HEAD`: 0 à esquerda). Na dúvida, commit novo.
+- Commits: semânticos (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`). Branch `{tipo}/{descricaoCamelCase}`. Convenção própria do projeto vence.
 - Segredos e dados pessoais nunca vão para código, log ou relatório.
 - Só o usuário aprova roadmap/emenda, aceita risco relevante e autoriza publicação.
 
@@ -31,6 +33,9 @@ Estados:
 - Release: DRAFT, VALIDATING, BLOCKED, READY, AUTHORIZED, DEPLOYED, ROLLED_BACK, FAILED
 
 Severidade: CRITICAL, HIGH (ambas impedem aprovação), MEDIUM (corrigir ou justificar), LOW, INFO.
+
+## Automação (hooks em `claude/hooks/`)
+Cuidam de: git destrutivo, sintaxe/estilo do arquivo editado, comandos de teste/lint da sessão e registro da etapa. Não repita à mão; se um hook bloquear, corrija a causa.
 
 ## Economia
 - Use o estado abaixo antes de abrir artefatos. Não releia o que já está no contexto.

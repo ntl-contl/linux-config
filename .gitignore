@@ -14,8 +14,8 @@ settings.local.json
 
 # ----------------------------------------------------------
 # claude/ — lista de permissão (ADR-005)
-# Na raiz do módulo só entram agents/, skills/, CLAUDE.md e
-# profiles/. Todo o resto (sessions, projects, state, plugins,
+# Na raiz do módulo só entram agents/, hooks/, skills/,
+# CLAUDE.md e settings.json. Todo o resto (sessions, projects, state, plugins,
 # telemetry, caches, assinaturas...) é estado do Claude Code e
 # fica ignorado, inclusive arquivos que versões futuras criarem.
 # ----------------------------------------------------------
@@ -23,11 +23,8 @@ settings.local.json
 !/claude/agents/
 !/claude/skills/
 !/claude/CLAUDE.md
-!/claude/profiles/
-
-# Em cada perfil, só o settings.json é versionado
-/claude/profiles/*/*
-!/claude/profiles/*/settings.json
+!/claude/hooks/
+!/claude/settings.json
 
 # Conteúdo gerenciado pelo Claude Code dentro de skills/plugins
 **/synced/

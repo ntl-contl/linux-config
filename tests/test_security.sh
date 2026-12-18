@@ -133,9 +133,9 @@ t_gitignore_excecoes_claude() {
     local path ignored=() allowed=()
     ignored=(
         claude/sessions/s.jsonl claude/projects/p/x.jsonl claude/plugins/known_marketplaces.json
-        claude/settings.json claude/statsig/x claude/novo-estado-futuro.json
+        claude/statsig/x claude/novo-estado-futuro.json
         claude/.credentials.json claude/.claude.json claude/history.jsonl
-        claude/profiles/default/.credentials.json claude/profiles/default/settings.local.json
+        claude/.credentials.json claude/settings.local.json
         claude/profiles/terminal/history.jsonl claude/profiles/terminal/projects/x
         claude/skills/synced/sk/SKILL.md claude/skills/.trash/old/f
         claude/skills/dev-code/SKILL.md~ bash/devenv.local .env x/.credentials.json
@@ -144,8 +144,7 @@ t_gitignore_excecoes_claude() {
     allowed=(
         claude/CLAUDE.md claude/agents/novo.md claude/skills/nova/SKILL.md
         claude/skills/nova/references/ref.md
-        claude/profiles/default/settings.json claude/profiles/terminal/settings.json
-        claude/profiles/novo/settings.json
+        claude/settings.json claude/hooks/novo.sh
         tmux/tmux.conf bash/bashrc bash/devenv install.sh
     )
     for path in "${ignored[@]}"; do

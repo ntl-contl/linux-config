@@ -16,16 +16,19 @@
 # claude/agents/*.md: para versionar uma skill nova, basta colocá-la no
 # repo e rodar o instalador de novo.
 #
-# settings.json: um por perfil (ADR-003), em claude/profiles/<nome>/.
-# O Claude Code grava através do link sem substituí-lo (validado no
-# STEP-005, TEST-016), então as alterações feitas pelo /config ou por
-# `claude plugin` chegam direto ao repositório.
+# settings.json e hooks: um só, compartilhado por todos os perfis
+# (claude/settings.json, claude/hooks/*.sh). O Claude Code grava através do
+# link sem substituí-lo (validado no STEP-005, TEST-016), então as alterações
+# feitas pelo /config ou por `claude plugin` chegam direto ao repositório.
+#
+# Perfis: CLAUDE_PROFILE_NAMES (definida por quem chama; padrão "default").
+#   default   -> ~/.claude
+#   <nome>    -> ~/.claude-<nome>   (uso: CLAUDE_CONFIG_DIR=~/.claude-<nome> claude)
+# Instalar outro perfil: ./install.sh --only claude <nome>
 
-# Perfis: "<nome>:<diretório relativo ao HOME>". O nome identifica o
-# settings.json do perfil (claude/profiles/<nome>/, STEP-005).
-#   default   ~/.claude            (claude)
-#   terminal  ~/.claude-terminal   (claude-alt: CLAUDE_CONFIG_DIR, ver bash/devenv)
-CLAUDE_PROFILES=("default:.claude" "terminal:.claude-terminal")
+claude_profile_dir() {
+    if [[ "$1" == "default" ]]; then printf '.claude'; else printf '.claude-%s' "$1"; fi
+}
 
 # Nomes reservados pelo Claude Code dentro de skills/: nunca linkar.
 _claude_is_managed_name() {
@@ -34,13 +37,18 @@ _claude_is_managed_name() {
 
 claude_items() {
     local profile dir path name
-    for profile in "${CLAUDE_PROFILES[@]}"; do
-        dir="${HOME}/${profile#*:}"
+    local profiles=("${CLAUDE_PROFILE_NAMES[@]:-default}")
+    for profile in "${profiles[@]}"; do
+        dir="${HOME}/$(claude_profile_dir "${profile}")"
 
-        path="${REPO_DIR}/claude/profiles/${profile%%:*}/settings.json"
-        if [[ -f "${path}" ]]; then
-            item "${path}" "${dir}/settings.json"
+        if [[ -f "${REPO_DIR}/claude/settings.json" ]]; then
+            item "${REPO_DIR}/claude/settings.json" "${dir}/settings.json"
         fi
+
+        for path in "${REPO_DIR}"/claude/hooks/*.sh; do
+            [[ -f "${path}" ]] || continue
+            item "${path}" "${dir}/hooks/${path##*/}"
+        done
 
         for path in "${REPO_DIR}"/claude/skills/*/; do
             [[ -d "${path}" ]] || continue          # glob sem resultado

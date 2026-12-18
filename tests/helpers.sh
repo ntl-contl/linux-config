@@ -63,6 +63,10 @@ chmod_safe() {
     chmod "${mode}" -- "${path}"
 }
 
+assert_contains() { # <texto> <trecho> <descrição>
+    [[ "$1" == *"$2"* ]] || fail "$3: '$2' ausente em: $1"
+}
+
 assert_eq() { # <obtido> <esperado> <descrição>
     [[ "$1" == "$2" ]] || fail "$3: obtido '$1', esperado '$2'"
 }

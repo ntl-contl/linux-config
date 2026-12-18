@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico (0.x).
 
+## [0.4.0] - 2026-12-18
+
+### Added
+- Hooks em `claude/hooks/`: `guard-git.sh` (git destrutivo e histórico publicado), `guard-secrets.sh` (segredos e credenciais), `post-edit-check.sh` (sintaxe/estilo do arquivo editado), `session-context.sh` (comandos de teste/lint detectados) e `stop-check.sh` (registro da etapa).
+- `permissions.allow` (leitura de git, testes e lint) e `permissions.deny` (`.env`, chaves, `~/.ssh`, `~/.aws`).
+- `install.sh --only claude <perfil>...`: perfis nomeados em `~/.claude-<perfil>`; sem nome, `default` em `~/.claude`.
+- Regressão provada, limpeza de comentários, histórico publicado e convenção de commit nas skills e no `core.md`; testes sem TTY e autoload em `laravel.md`.
+- `jq` em `packages/apt.txt`.
+
+### Changed
+- Um único `claude/settings.json` e um único conjunto de config para todos os perfis (antes: `profiles/default` e `profiles/terminal`).
+
+### Migração
+- Rode `./install.sh --only claude` (e `./install.sh --only claude terminal` para quem usa `claude-alt`): os links antigos para `claude/profiles/` ficam quebrados.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

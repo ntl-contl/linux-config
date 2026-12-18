@@ -1,8 +1,8 @@
 # STATUS — linux-config
 
 - **Planejamento:** `APPROVED` (Emendas até a 7; a 7 aprovada pelo usuário em 2026-12-16)
-- **Atualizado em:** 2026-12-16
-- **Etapa atual:** STEP-022 `APPROVED` (RVW-027); STEP-019 `BLOCKED` segura o STEP-020.
+- **Atualizado em:** 2026-12-18
+- **Etapa atual:** STEP-023 `IMPLEMENTED` (aguarda `/dev-review`); STEP-022 `APPROVED` (RVW-027); STEP-019 `BLOCKED` segura o STEP-020.
 - **Registros de execução:** `steps/` (um arquivo por etapa; `releases.md` e `historico.md`).
 
 ## Etapas previstas
@@ -31,6 +31,7 @@
 | STEP-020 | Redução da saída | PENDING | 017, 019 |
 | STEP-021 | `STATUS.md` curto e registros em `steps/` | APPROVED | — |
 | STEP-022 | Etapa-alvo em `context.py` | APPROVED | 021 |
+| STEP-023 | Hooks, permissões, perfil único e `--only claude <perfil>` | IMPLEMENTED | — |
 
 ## Pendências abertas
 
