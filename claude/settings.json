@@ -24,11 +24,12 @@
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(git show:*)",
-      "Bash(git branch:*)",
+      "Bash(git branch --list:*)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch -v:*)",
       "Bash(git rev-list:*)",
       "Bash(git rev-parse:*)",
       "Bash(git ls-files:*)",
-      "Bash(grep:*)",
       "Bash(ls:*)",
       "Bash(wc:*)",
       "Bash(vendor/bin/phpunit:*)",
@@ -55,7 +56,28 @@
       "Edit(**/.env)",
       "Edit(**/.credentials.json)",
       "Write(**/.env)",
-      "Write(**/.credentials.json)"
+      "Write(**/.credentials.json)",
+      "Bash(git diff*--output*)",
+      "Bash(git diff*--no-index*)",
+      "Bash(git log*--output*)",
+      "Bash(git show*--output*)",
+      "Bash(git push*--force*)",
+      "Bash(git push* -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*-f*)",
+      "Bash(git branch -D*)"
+    ],
+    "ask": [
+      "Edit(**/.claude*/settings*.json)",
+      "Write(**/.claude*/settings*.json)",
+      "Edit(**/claude/settings.json)",
+      "Write(**/claude/settings.json)",
+      "Edit(**/.claude*/hooks/**)",
+      "Write(**/.claude*/hooks/**)",
+      "Edit(**/claude/hooks/**)",
+      "Write(**/claude/hooks/**)",
+      "Edit(**/.git/hooks/**)",
+      "Write(**/.git/hooks/**)"
     ]
   },
   "hooks": {
@@ -75,27 +97,30 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/guard-git.sh\""
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/guard-git.sh\"",
+            "timeout": 5
           }
         ]
       },
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/guard-secrets.sh\""
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/guard-secrets.sh\"",
+            "timeout": 5
           }
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/post-edit-check.sh\""
+            "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/post-edit-check.sh\"",
+            "timeout": 30
           }
         ]
       }

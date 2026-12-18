@@ -84,8 +84,25 @@ _guard_sandbox() {
     fi
 }
 
+AUDIT_SEQ=0
+_audit_trace_on() { # <arquivo de trace>; só com AUDIT_TRACE_DIR (tests/audit/coverage.sh)
+    exec {AUDIT_TFD}>>"$1"
+    export AUDIT_TRACE_FILE="$1" BASH_ENV="${TESTS_DIR}/audit/trace_env.sh"
+    BASH_XTRACEFD="${AUDIT_TFD}"
+    PS4='+${BASH_SOURCE:-}:${LINENO}:'
+    set -x
+}
+
 run_test() { # <nome> <função>
-    local name="$1" fn="$2" out rc
+    local name="$1" fn="$2" out rc tf=""
+    [[ -z "${AUDIT_ONLY:-}" || "${AUDIT_ONLY}" == "${name}" ]] || return 0
+    if [[ -n "${AUDIT_TRACE_DIR:-}" ]]; then
+        local suite="${BASH_SOURCE[1]}"
+        suite="${suite#"${AUDIT_ROOT:-${REPO_ROOT}}"/}"
+        AUDIT_SEQ=$((AUDIT_SEQ + 1))
+        tf="${AUDIT_TRACE_DIR}/${suite//\//__}.${AUDIT_SEQ}.trace"
+        printf '%s\t%s\t%s\n' "${suite}" "${AUDIT_SEQ}" "${name}" >> "${AUDIT_TRACE_DIR}/index.tsv"
+    fi
     # Não executar o teste dentro de `if`: nesse contexto o bash ignora o
     # `set -e` em todo o subshell e só o último comando decide o resultado.
     set +e
@@ -93,6 +110,7 @@ run_test() { # <nome> <função>
              setup_env
              _guard_sandbox
              trap 'chmod -R u+rwx "${SANDBOX}" 2>/dev/null; rm -rf "${SANDBOX}"' EXIT
+             [[ -z "${tf}" ]] || _audit_trace_on "${tf}"
              "${fn}") 2>&1 )"
     rc=$?
     set -e

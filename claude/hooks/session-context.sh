@@ -5,7 +5,7 @@ root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$root" || exit 0
 out=()
 if [[ -f composer.json ]]; then
-    scripts="$(jq -r '.scripts // {} | keys | join(", ")' composer.json 2>/dev/null)"
+    scripts="$(jq -r '.scripts // {} | keys | map(select(test("^[A-Za-z0-9:_-]+$"))) | join(", ")' composer.json 2>/dev/null)"
     [[ -n "$scripts" ]] && out+=("composer scripts: $scripts")
     [[ -x vendor/bin/phpunit ]] && out+=("testes: vendor/bin/phpunit <arquivo>")
     [[ -x vendor/bin/pint ]] && out+=("estilo: vendor/bin/pint --test")
@@ -15,7 +15,7 @@ if [[ -f composer.json ]]; then
         && out+=("autoload versionado: após criar classe PHP, rodar composer dump-autoload -o e commitar")
 fi
 if [[ -f package.json ]]; then
-    scripts="$(jq -r '.scripts // {} | keys | join(", ")' package.json 2>/dev/null)"
+    scripts="$(jq -r '.scripts // {} | keys | map(select(test("^[A-Za-z0-9:_-]+$"))) | join(", ")' package.json 2>/dev/null)"
     [[ -n "$scripts" ]] && out+=("npm scripts: $scripts")
 fi
 [[ -f Makefile ]] && out+=("make: $(grep -oE '^[a-zA-Z0-9_-]+:' Makefile | tr -d ':' | head -12 | paste -sd, -)")

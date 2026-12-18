@@ -36,3 +36,6 @@ settings.local.json
 # Saídas geradas
 /dist/
 __pycache__/
+
+# Saídas brutas da auditoria de testes (Emenda 9)
+/tests/audit/out/

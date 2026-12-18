@@ -18,6 +18,7 @@ case "$f" in
     *.py)
         out="$(python3 -I -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$f" 2>&1)" || fail "$out" ;;
     *.json)
+        case "$f" in */.vscode/*|*/tsconfig*.json|*/jsconfig*.json|*/.eslintrc*) exit 0 ;; esac
         out="$(jq empty "$f" 2>&1)" || fail "JSON inválido em $f: $out" ;;
 esac
 exit 0

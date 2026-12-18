@@ -397,11 +397,46 @@ t_claude_hooks() {
     for cmd in 'git status' 'git push origin feature/x' 'git commit -m "fix: a; b"' 'ls -la'; do
         guard "${cmd}"; assert_eq "${RC}" 0 "deveria permitir: ${cmd}"
     done
+    for cmd in 'git push -fu origin main' 'git push origin :main' 'git push --delete origin main' 'git -C /tmp reset --hard'; do
+        guard "${cmd}"; assert_eq "${RC}" 2 "deveria bloquear: ${cmd}"
+    done
+    for cmd in "echo it's; git push -f origin main; echo 'x'" 'git push origin "--force"' 'git reset "--hard"' 'git status & git push -f' '(git push -f)' "echo \$(git push -f)" 'git push --mirror' 'git push -d origin x' 'git -c alias.s=push s' $'git commit -m "x"\ngit push -f'; do
+        guard "${cmd}"; assert_eq "${RC}" 2 "deveria bloquear: ${cmd}"
+    done
+    for cmd in 'git stash drop' 'git stash clear' 'git checkout -f main' 'git reflog expire --expire=now --all' 'git gc --prune=now' 'git branch -D x' 'git branch -d -f x'; do
+        guard "${cmd}"; assert_eq "${RC}" 2 "deveria bloquear: ${cmd}"
+    done
+    for cmd in 'git stash' 'git stash pop' 'git branch -d x' 'git branch --list' 'git gc'; do
+        guard "${cmd}"; assert_eq "${RC}" 0 "deveria permitir: ${cmd}"
+    done
+    local hd='<''<' nl=$'\n'
+    for cmd in "git commit -m \"feat: x${nl}${nl}- git reset --hard no hook${nl}- git push -f\"" "git commit -m \"\$(cat ${hd}'EOF'${nl}feat: x${nl}git push -f bloqueado; git reset --hard${nl}EOF${nl})\"" "git commit -F - ${hd}EOF${nl}it's git push -f${nl}EOF" "git commit -m \"don't git push -f\""; do
+        guard "${cmd}"; assert_eq "${RC}" 0 "deveria permitir: ${cmd}"
+    done
+    for cmd in "git push \\${nl}  -f origin main" "git push --force \\${nl}origin main" "git reset \\${nl}--hard" 'git restore .' 'git restore --worktree --staged .' 'git clean -fd' 'git clean -f -n -d x; git clean -f'; do
+        guard "${cmd}"; assert_eq "${RC}" 2 "deveria bloquear: ${cmd}"
+    done
+    for cmd in 'git restore --staged .' 'git restore -S .' 'git clean -nfd' 'git clean -n -f' 'git clean --dry-run -fd' 'git commit -m x -- f --amend' "git push origin \\${nl}feature/x"; do
+        guard "${cmd}"; assert_eq "${RC}" 0 "deveria permitir: ${cmd}"
+    done
+    local repo="${SANDBOX}/gg" up="${SANDBOX}/gg-up.git"
+    git init -q --bare "${up}"
+    git init -q "${repo}"
+    git -C "${repo}" -c user.name=t -c user.email=t@t commit -q --allow-empty -m a
+    git -C "${repo}" remote add origin "${up}"
+    git -C "${repo}" push -q -u origin HEAD 2>/dev/null
+    for cmd in 'git reset HEAD file.txt' 'git reset --soft HEAD~1' 'git commit -m "docs: bloqueia git reset --hard no hook"' 'git commit -m "push -f e bloqueado"'; do
+        ( cd "${repo}" && guard "${cmd}"; exit "${RC}" ) || fail "deveria permitir em branch sincronizada: ${cmd}"
+    done
+    ( cd "${repo}" && guard 'git rebase main'; exit "${RC}" ) && fail "rebase em branch sincronizada deveria bloquear"
     printf '{bad' > "${SANDBOX}/x.json"
     RC=0; jq -n --arg f "${SANDBOX}/x.json" '{tool_input:{file_path:$f}}' | "${h}/post-edit-check.sh" >/dev/null 2>&1 || rc=$?
     assert_eq "${rc:-0}" 2 "JSON inválido deve voltar ao Claude"
     printf '{}' > "${SANDBOX}/x.json"
     jq -n --arg f "${SANDBOX}/x.json" '{tool_input:{file_path:$f}}' | "${h}/post-edit-check.sh" || fail "JSON válido bloqueado"
+    mkdir -p "${SANDBOX}/ts"
+    printf '{ // comentário\n}' > "${SANDBOX}/ts/tsconfig.json"
+    jq -n --arg f "${SANDBOX}/ts/tsconfig.json" '{tool_input:{file_path:$f}}' | "${h}/post-edit-check.sh" || fail "tsconfig com comentário bloqueado"
 }
 
 # guard-secrets: bloqueia valor de segredo e arquivo de credencial.
@@ -415,6 +450,11 @@ t_claude_hook_secrets() {
     secret /x/.env "A=1"; assert_eq "${RC}" 2 ".env"
     secret /x/chave.pem "x"; assert_eq "${RC}" 2 ".pem"
     secret /x/.env.example "A="; assert_eq "${RC}" 0 ".env.example liberado"
+    secret /x/.npmrc "x=1"; assert_eq "${RC}" 2 ".npmrc"
+    secret /x/.netrc "x"; assert_eq "${RC}" 2 ".netrc"
+    secret /x/prod.env "A=1"; assert_eq "${RC}" 2 "prod.env"
+    printf 'A=1' > "${SANDBOX}/real.env"; ln -sf "${SANDBOX}/real.env" "${SANDBOX}/link.txt"
+    secret "${SANDBOX}/link.txt" "A=2"; assert_eq "${RC}" 2 "symlink para .env"
     secret /x/a.php '<?php echo "oi";'; assert_eq "${RC}" 0 "código comum"
     RC=0; jq -n --arg f /x/a.php --arg c "k=${fake}" '{tool_input:{file_path:$f,edits:[{new_string:$c}]}}' | "${h}" >/dev/null 2>&1 || RC=$?
     assert_eq "${RC}" 2 "MultiEdit com segredo"
@@ -448,6 +488,15 @@ t_claude_hooks_sessao() {
     printf '# STEP-001\n' > "${d}/docs/dev-workflow/steps/STEP-001.md"
     RC=0; echo '{}' | (cd "${d}" && "${h}/stop-check.sh") >/dev/null 2>&1 || RC=$?
     assert_eq "${RC}" 0 "com registro: libera"
+    rm "${d}/docs/dev-workflow/steps/STEP-001.md"
+    RC=0; echo '{"session_id":"s-rev067"}' | (cd "${d}" && TMPDIR="${SANDBOX}" "${h}/stop-check.sh") >/dev/null 2>&1 || RC=$?
+    assert_eq "${RC}" 2 "primeiro turno da sessão: bloqueia"
+    RC=0; echo '{"session_id":"s-rev067"}' | (cd "${d}" && TMPDIR="${SANDBOX}" "${h}/stop-check.sh") >/dev/null 2>&1 || RC=$?
+    assert_eq "${RC}" 0 "mesma sessão: lembra uma vez só"
+    printf '{"scripts":{"ok":"x","a b; rm":"y"}}\n' > "${d}/package.json"
+    out="$(cd "${d}" && "${h}/session-context.sh")"
+    assert_contains "${out}" "npm scripts: ok" "filtro de chaves"
+    [[ "${out}" != *"rm"* ]] || fail "chave com caractere inválido entrou no contexto"
 }
 
 # Todo hook citado no settings.json existe, é executável e tem sintaxe válida.
@@ -464,6 +513,25 @@ t_claude_settings_hooks_existem() {
     local f
     for f in "${REPO_ROOT}"/claude/hooks/*.sh; do
         grep -q "${f##*/}" "${REPO_ROOT}/claude/settings.json" || fail "hook não registrado no settings: ${f##*/}"
+    done
+}
+
+# REV-071: barreiras próprias para settings/hooks e leitura de .env via allow.
+t_claude_permissions_barreiras() {
+    command -v jq >/dev/null || skip "jq ausente"
+    local f="${REPO_ROOT}/claude/settings.json" p
+    jq -e '.permissions.allow | index("Bash(grep:*)") | not' "${f}" >/dev/null || fail "grep:* no allow lê .env sem passar pelo deny Read"
+    for p in 'Edit(**/.claude*/settings*.json)' 'Write(**/.claude*/hooks/**)' 'Edit(**/claude/hooks/**)' 'Write(**/claude/settings.json)' 'Edit(**/.git/hooks/**)' 'Write(**/.git/hooks/**)'; do
+        jq -e --arg p "${p}" '.permissions.ask | index($p)' "${f}" >/dev/null || fail "ask sem: ${p}"
+    done
+    jq -e '.permissions.allow | index("Bash(git branch:*)") | not' "${f}" >/dev/null || fail "git branch:* no allow libera branch -D"
+    for p in 'Bash(git push*--force*)' 'Bash(git push* -f*)' 'Bash(git reset --hard*)' 'Bash(git clean*-f*)' 'Bash(git branch -D*)'; do
+        jq -e --arg p "${p}" '.permissions.deny | index($p)' "${f}" >/dev/null || fail "deny sem: ${p}"
+    done
+    jq -e '[.hooks.PreToolUse[].hooks[].timeout] | all(. != null)' "${f}" >/dev/null || fail "guards sem timeout"
+    jq -e '.hooks.PreToolUse[] | select(.hooks[0].command | test("guard-secrets")) | .matcher | contains("NotebookEdit")' "${f}" >/dev/null || fail "guard-secrets sem NotebookEdit"
+    for p in 'Bash(git diff*--output*)' 'Bash(git diff*--no-index*)' 'Bash(git log*--output*)'; do
+        jq -e --arg p "${p}" '.permissions.deny | index($p)' "${f}" >/dev/null || fail "deny sem: ${p}"
     done
 }
 
@@ -544,6 +612,7 @@ run_test "claude: hook guard-secrets"                   t_claude_hook_secrets
 run_test "claude: hooks session-context e stop-check"   t_claude_hooks_sessao
 run_test "claude: settings referencia hooks existentes" t_claude_settings_hooks_existem
 run_test "claude: settings ausente no repo"             t_claude_settings_ausente
+run_test "claude: permissions protegem settings, hooks e .env" t_claude_permissions_barreiras
 run_test "TEST-011 settings.json válidos"               t011_settings_json_validos
 run_test "TEST-011b validador JSON sensível"           t011b_validador_json_sensivel
 run_test "TEST-016 claude grava através do link"        t016_claude_grava_atraves_do_link

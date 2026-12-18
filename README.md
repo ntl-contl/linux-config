@@ -145,8 +145,8 @@ arquivos com `sed -i` ou antes de commitar.
 ## O que nunca entra no repositório
 
 O `.gitignore` de `claude/` funciona como **lista de permissão**: na raiz
-de `claude/` só entram `agents/`, `skills/`, `CLAUDE.md` e `profiles/`, e
-em cada perfil só o `settings.json`. Tudo o mais (sessões, projetos,
+de `claude/` só entram `agents/`, `hooks/`, `skills/`, `CLAUDE.md` e
+`settings.json` (único, compartilhado por todos os perfis). Tudo o mais (sessões, projetos,
 histórico, plugins, caches, telemetria e qualquer arquivo novo que o
 Claude Code venha a criar) fica de fora. Credenciais
 (`.credentials.json`, `.claude.json*`, `history.jsonl`,

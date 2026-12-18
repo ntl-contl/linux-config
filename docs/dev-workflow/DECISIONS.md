@@ -74,6 +74,8 @@ PROPOSED
 
 ## ADR-003 — Fonte única de skills/agents/CLAUDE.md; `settings.json` por perfil
 
+- **Status:** SUPERSEDED pela ADR-018 (apenas a parte do `settings.json` por perfil)
+
 ### Contexto
 
 O usuário usa `~/.claude` (padrão) e `~/.claude-terminal` (`claude-alt`, outra conta). Skills e agents são idênticos entre eles; os `settings.json` diferem (`language`, `autoCompactEnabled`, `extraKnownMarketplaces`).
@@ -421,3 +423,31 @@ Implementar `install.sh --check` como a alternativa 1: somente leitura, com esta
 - **Alternativas:** Encurtar mais as skills (ganho pequeno); mais subagentes (contexto frio, sem evidência de ganho); trocar de modelo (muda custo, não volume).
 - **Decisão:** Medir tudo, eliminar a duplicata do plugin, limitar o contexto e só então tratar a saída pela origem medida.
 - **Consequências:** Compactação mais frequente (RISK-012).
+
+## ADR-017 — Auditar testes por cobertura por teste e mutação, sem ferramenta nova
+
+- **Status:** ACCEPTED (Emenda 9, aprovada em 2026-12-18)
+- **Contexto:** 126 `run_test` sem como saber quais são inúteis ou duplicados. Nome, TEST-ID e leitura não bastam; cobertura de linhas sozinha também não (mesma linha, comportamento diferente).
+- **Alternativas:** Instalar `kcov` e `mutmut` (dependência nova; `mutmut` nem serve para bash); revisão manual teste a teste (cara, sem prova); só cobertura (falsos duplicados).
+- **Decisão:** Inventário estático + cobertura por teste via `xtrace` + mutação por `sed` em cópia + revisão humana. Remoção só com os três sinais e aprovação do usuário; testes de segurança protegidos.
+- **Consequências:** Sem dependência nova e reutilizável em outro repo bash. Mutantes equivalentes exigem triagem; Python tem cobertura parcial (S-7). Um gancho opcional em `tests/helpers.sh` (`AUDIT_TRACE_DIR`, `AUDIT_ONLY`).
+
+## ADR-018 — `settings.json` e hooks únicos; perfil escolhido por nome
+
+- **Status:** ACCEPTED (Emenda 8, pedido do usuário em 2026-12-18); supersede a parte de settings da ADR-003
+- **Contexto:** Os `settings.json` por perfil divergiam pouco e não havia como impor regras de processo (git destrutivo, segredos, registro da etapa) fora do texto das skills.
+- **Alternativas:** Manter settings por perfil e copiar os hooks; só instruções em texto (não bloqueiam nada).
+- **Decisão:** Um `claude/settings.json` e `claude/hooks/*.sh` compartilhados, com `permissions` allow/deny; `--only claude` sem nome instala em `~/.claude`, e perfis extras só com nome explícito.
+- **Consequências:** Hooks bloqueiam ferramentas e dependem de `jq` (falham abertos sem ele); falso positivo trava o fluxo (RISK-021); HOME sem os links dos hooks gera erro de hook (RISK-022). Auditoria do `security-auditor`: executada na RVW-032 (SEC-001/002 reclassificadas MEDIUM; ver REV-070/071).
+- **Limite do `guard-git` (REV-070):** barreira parcial por tokenização; não vê `bash -c`, `$(...)` dentro de aspas duplas nem alias do gitconfig. A segunda camada é `permissions.deny` (REV-074): `git push*--force*`, `git push* -f*`, `git reset --hard*`, `git clean*-f*`, `git branch -D*`; casa só o texto literal do comando e não foi exercitada no Claude Code real. `allow` de `git branch` restrito a `--list`, `--show-current` e `-v`.
+- **Permissões (REV-071):** `ask` para Edit/Write de `settings*.json`, `hooks/` (HOME e repo) e `.git/hooks`; `grep:*` removido do `allow` (usar a ferramenta Grep); `deny` de `git diff|log|show` com `--output` e `git diff --no-index`. O `allow` de PHP (`phpunit`, `phpstan`, `artisan test`, `composer validate`, `pint` do hook) executa código do repositório aberto: vale só para repositório confiável. Não executado no Claude Code real.
+- **Perfil `terminal` e override (REV-073):** `settings.json` e hooks são únicos; `~/.claude-terminal` (alias `claude-alt`) só os recebe com `./install.sh --only claude terminal` (`--check` e `--uninstall` também pedem o nome). As diferenças antigas entre perfis (`language`, `autoCompactEnabled`, marketplaces) passaram a valer para todos; ajuste por perfil vai em `settings.local.json` do próprio diretório (não versionado; precedência não verificada no Claude Code real). `metrics.py` lê `.claude` e `.claude-terminal` fixos.
+- **Hooks (REV-072/067):** `timeout` 5 s nos guards e 30 s no `post-edit-check` (pint); `guard-secrets` resolve symlink, cobre `.npmrc`/`.netrc`/`*.env`, NotebookEdit e avisa quando falta `jq`; `stop-check` cobra o registro uma vez por sessão.
+
+## ADR-020 — Auditoria em escala por funil e skill como casca da ferramenta
+
+- **Status:** PROPOSED (Emenda 11, aguarda aprovação do usuário)
+- **Contexto:** Projeto com 4000+ testes; mutação por teste é inviável e tabela de 4000 linhas não é revisável. A skill sem ferramenta confiável seria só instrução.
+- **Alternativas:** Mutar todos os testes (tempo inviável); amostragem aleatória (perde duplicatas); skill primeiro (auditoria ad hoc, sem evidência).
+- **Decisão:** Funil inventário → cobertura (uma rodada) → candidatos → mutação só neles; relatório individual só para candidatos; skill `dev-test-audit` depois da ferramenta, sem poder de remover.
+- **Consequências:** Teste não candidato não é mutado (declarado no relatório, RISK-026); a skill depende de `tests/audit/` e do gerador do plugin.

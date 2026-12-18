@@ -580,6 +580,145 @@ Superfícies: texto de artefatos injetado na skill continua limitado e não segu
 | STEP-023 | Hooks, `permissions`, perfil único e `--only claude <perfil>` | — | `test_modules`, `test_install` | hooks bloqueiam o que devem e liberam o resto; todo hook do `settings.json` existe; perfil sem nome vai para `~/.claude`; `./tests/run.sh` rc 0 |
 | STEP-024 | Agentes enxutos e ajustes de qualidade nas skills | — | `test_workflow` | agentes sem bloco duplicado; skills ≤ 4500 bytes; `./tests/run.sh` rc 0 |
 
+Porte G (configuração e segurança). ADR-018 (supersede a parte de settings da ADR-003). Análise do `security-auditor`: pendente.
+
+| Risco | Descrição | P×I | Mitigação e rollback |
+|---|---|---|---|
+| RISK-021 | Falso positivo de um hook trava o fluxo e o agente contorna | 3×3 = 9 | `guard-git` avalia só o subcomando git, fora das aspas; casos permitidos em `t_claude_hooks`; rollback: remover o hook do `settings.json` |
+| RISK-022 | HOME instalado sem os links de `hooks/` | 2×2 = 4 | `./install.sh --only claude` (e `--only claude <perfil>`); `--check` aponta o link ausente; rollback: `--uninstall` |
+
+### Emenda 9 — Auditoria de testes: inúteis e duplicados (2026-12-18, **APPROVED pelo usuário em 2026-12-18**)
+
+Objetivo: dizer, com evidência, quais dos 126 `run_test` (6 suítes) são inúteis ou duplicados, e alinhar a suíte (manter, fundir, remover, reforçar). Porte M (ferramental novo de teste; sem dados, autenticação ou contrato externo).
+
+**Confirmado:** suítes em bash puro (`tests/test_*.sh`, `run_test` em subshell com HOME temporário); `shellcheck` e `python3` disponíveis; `kcov`, `coverage` e `mutmut` **não** instalados; código sob teste ~1.100 linhas de shell (`install.sh`, `lib/`, `modules/`, `scripts/`) e ~770 de Python (`context.py`, `metrics.py`). Vários `run_test` repetem o mesmo TEST-ID (ex.: TEST-027 ×5), o que não indica duplicata por si só.
+**Suposições:** (S-5) **confirmado pelo usuário (2026-12-18):** o escopo não é só este repositório; a ferramenta deve servir a outros projetos. Por isso `tests/audit/` recebe por parâmetro/variável: padrão das suítes, diretórios de código-fonte, comando de teste e protegidos; nada fica fixo em `linux-config`. Validada aqui, com fixture que simula um segundo projeto (TEST-038 a TEST-040). (S-6) sem instalar nada novo: cobertura por `xtrace` do bash e mutação por `sed` em cópia do repo. (S-7) Python entra só se a cobertura por `sys.settrace` couber em ~40 linhas; senão fica coberto apenas pela mutação.
+**Confirmado (usuário, 2026-12-18):** testes de segurança (`test_security.sh`, TEST-012/021/025) ficam protegidos, **exceto** se atenderem aos critérios de inútil ou duplicado desta emenda (as três evidências); nesse caso entram na lista como REMOVER/FUNDIR, marcados como "protegido com evidência", e só saem com aprovação explícita do usuário. Emenda aprovada.
+
+**Definições (critério de evidência)**
+
+- *Inútil*: não tem asserção real (inventário), ou não cobre nenhuma linha do código-fonte, ou cobre mas não mata nenhum mutante e nenhum outro comportamento depende dele.
+- *Duplicado*: cobertura de linhas ⊆ à de outro teste **e** mortes de mutantes ⊆ às desse outro teste **e** mesmas asserções observáveis (revisão humana). Só cobertura igual não basta.
+- *Insubstituível*: cobre linha ou mata mutante que nenhum outro teste cobre/mata.
+- *Lacuna*: linha nunca coberta; mutante sobrevivente (vira REFORÇAR, não remoção).
+
+| Requisito | Descrição |
+|---|---|
+| REQ-033 | Inventário estático por teste: suíte, função, TEST-ID, nº de asserções e sinalizadores (sem asserção, tautologia `\|\| true`, função sem `run_test`, `run_test` sem função, TEST-ID ausente do ROADMAP) |
+| REQ-034 | Cobertura de linhas por teste (shell via `xtrace`, incl. processos filhos) e matriz teste × linha, com subconjuntos, linhas exclusivas e linhas nunca cobertas |
+| REQ-035 | Mutação dirigida em **cópia** do repo, só nas linhas cobertas, rodando apenas os testes que as cobrem; relatório de mutantes mortos/sobreviventes por teste |
+| REQ-036 | Relatório `TEST-AUDIT.md` classifica cada teste (MANTER, FUNDIR, REMOVER, REFORÇAR) com a evidência; nada é removido sem aprovação do usuário |
+| REQ-037 | Aplicação das decisões aprovadas sem perda: cobertura e mutantes mortos não caem; `tests/run.sh` rc 0; TEST-IDs nunca reutilizados |
+
+| Etapa | Conteúdo | Requisitos | Testes | Aceitação |
+|---|---|---|---|---|
+| STEP-025 | `tests/audit/inventory.sh`: lê as suítes (só leitura) e emite TSV + sinalizadores. Sem mudar teste nenhum | REQ-033 | TEST-038 | nº de linhas = `grep -c '^run_test' tests/test_*.sh` (126); fixture com teste sem asserção, função órfã e TEST-ID repetido é sinalizada; `git status` limpo |
+| STEP-026 | Gancho opcional em `run_test` (`AUDIT_TRACE_DIR`, `AUDIT_ONLY=<nome>`) + `tests/audit/coverage.sh` + `analyze.py` (matriz, subconjuntos, exclusivas, nunca cobertas) | REQ-034 | TEST-039 | PASS/FAIL/SKIP de todas as suítes idênticos com e sem o gancho; fixture com A ⊆ B reporta A; trace não vaza para o stdout/stderr capturado pelos testes; HOME real e repo intactos |
+| STEP-027 | `tests/audit/mutate.sh`: operadores (`==`↔`!=`, `-eq`↔`-ne`, `&&`↔`\|\|`, remove `return`/`exit` de erro, inverte `if`) em cópia no scratchpad; limite de tempo e de mutantes por execução | REQ-035 | TEST-040 | fixture: teste fraco deixa mutante vivo, teste forte o mata; hash do repo real idêntico antes/depois; mutante que quebra a sintaxe (`bash -n`) é descartado, não contado |
+| STEP-028 | Rodar o pipeline no repo; gerar `docs/dev-workflow/TEST-AUDIT.md` (tabela por teste + lacunas + sobreviventes + triagem de mutantes equivalentes). **Pausa: usuário aprova a lista** | REQ-036 | revisão manual | todo teste classificado; toda classificação REMOVER/FUNDIR cita a evidência (linhas, mutantes, teste que o substitui); testes protegidos marcados |
+| STEP-029 | Aplicar a lista aprovada (remover, fundir, reforçar); atualizar §12 e `steps/`; repetir cobertura e mutação | REQ-037 | TEST-041 | cobertura de linhas e mutantes mortos ≥ antes; `./tests/run.sh` rc 0; todo TEST-ID removido consta no relatório aprovado |
+
+Dependências: 025 → 026 → 027 → 028 → 029 (027 usa o mapa linha→teste da 026). Cada etapa é revisável sozinha; a 028 é o ponto de decisão do usuário.
+
+- TEST-038 a TEST-041 ficam numa suíte nova `tests/test_audit.sh` com fixtures sintéticas em `${SANDBOX}`; nenhuma mexe no repo real.
+- Cobertura de shell: `BASH_ENV` aponta para um arquivo que abre `BASH_XTRACEFD` num arquivo por teste e liga `set -x` com `PS4='+${BASH_SOURCE}:${LINENO}:'`; assim os `bash` filhos (`install.sh` chamado pelos testes) também entram. `analyze.py` filtra para os arquivos fora de `tests/`.
+- Saídas brutas (matriz, mutantes) em diretório ignorado pelo git (`tests/audit/out/`, acrescentar a `.gitignore`); só `TEST-AUDIT.md` é versionado.
+
+| ID | Risco | P×I | Mitigação / rollback |
+|---|---|---|---|
+| RISK-017 | Remover teste que parece redundante mas protege regressão ou segurança que a cobertura de linhas não distingue (mesma linha, comportamento diferente) | 3×4 = 12 | critério exige cobertura **e** mutação **e** revisão humana; testes de segurança protegidos (só entram na lista com as três evidências, sinalizados); aprovação do usuário por lista; `git revert` do commit da STEP-029 |
+| RISK-018 | `xtrace` altera a saída capturada, o tempo ou o isolamento (testes comparam stderr; fd herdado por filhos) | 2×3 = 6 | `BASH_XTRACEFD` em arquivo, nunca stderr; TEST-039 compara resultado com/sem gancho; gancho inativo sem a variável; remover o gancho de `helpers.sh` |
+| RISK-019 | Mutação toca o repo real ou o HOME real | 2×4 = 8 | só em cópia (`mktemp -d` no scratchpad), HOME/TMPDIR novos como o `run.sh`; TEST-040 compara hashes do repo; abortar se o caminho da cópia estiver dentro do repo |
+| RISK-020 | Mutantes equivalentes ou tempo excessivo geram conclusões falsas ou execução inviável | 3×2 = 6 | só linhas cobertas; só testes que as cobrem; limite de tempo/mutantes; "sobrevivente" vira lacuna só após triagem manual; sem conclusão de remoção baseada apenas em sobrevivente |
+
+Portabilidade: `inventory.sh`, `coverage.sh` e `mutate.sh` aceitam `AUDIT_SUITES`, `AUDIT_SRC`, `AUDIT_CMD` e `AUDIT_PROTECTED`, com padrões que reproduzem o uso neste repo; o gancho de `run_test` é opcional e, em outro projeto, a ferramenta usa o runner dele via `AUDIT_CMD`.
+
+Superfícies de segurança: ferramenta de leitura e cópia local; sem rede, segredos ou dependência nova; `BASH_ENV` só é exportado dentro do runner de auditoria (não vai para `install.sh` nem para o perfil do usuário). Mudança de configuração: um gancho de ~6 linhas em `tests/helpers.sh` e uma linha no `.gitignore`. Sem migration. Rollback geral: `git revert` por etapa; remover `tests/audit/` e `tests/test_audit.sh`.
+
+Refatorações oportunas (fora desta emenda, não embutidas): extrair asserções repetidas dos `test_*.sh` para `helpers.sh`; renomear `run_test` com TEST-ID repetido para IDs distintos; `STEP-019/020` seguem como estão.
+
+### Emenda 10 — Auditoria de testes em projetos PHP/Laravel (2026-12-18, **APPROVED pelo usuário em 2026-12-18**)
+
+Objetivo: a auditoria da Emenda 9 hoje só serve a suítes em bash (cobertura por `xtrace`, mutação por `sed`). Esta emenda a estende a projetos PHP/Laravel (PHPUnit ou Pest) **reaproveitando** a cobertura e a mutação nativas do ecossistema, sem reimplementá-las. Porte M (ferramental de teste; sem dados, autenticação ou contrato externo, desde que rode só em cópia).
+
+**Confirmado (nesta repo):** `analyze.py` já consome um formato neutro (`coverage.json`: testes, linha→testes, nunca cobertas); `inventory.sh` e `coverage.sh` são específicos de shell; PHP, PHPUnit, PCOV/Xdebug e Infection **não** estão instalados aqui.
+**Não verificado (a fechar na STEP-030, antes de qualquer código):** (a) que o `--coverage-xml` do PHPUnit lista os testes que cobrem cada linha (cobertura por teste exige driver PCOV ou Xdebug); (b) o que o Infection informa por mutante (morto/escapado) e se informa **qual teste matou**, ou só se algum matou; (c) comportamento no Pest; (d) versões do PHPUnit/Pest/Infection do projeto-alvo.
+**Suposições:** (S-8) o projeto-alvo é Laravel com PHPUnit ou Pest e `composer`; (S-9) a auditoria roda em **cópia** do projeto com banco isolado (sqlite em memória ou base descartável), nunca no banco, `.env` ou HOME reais; (S-10) se o Infection não disser qual teste matou o mutante, a mutação por teste é feita rodando `--filter` por teste sobre a lista de mutantes (mais lento, limitado por tempo/quantidade, como na STEP-027).
+
+| Requisito | Descrição |
+|---|---|
+| REQ-038 | Inventário PHP por teste (arquivo, classe, método ou `it()`, nº de asserções, sem asserção, `markTestSkipped`/`markTestIncomplete`, método `test*` sem `#[Test]`/prefixo) no mesmo TSV do `inventory.sh` |
+| REQ-039 | Adaptador de cobertura: converte a saída do PHPUnit/Pest (XML/Clover com PCOV ou Xdebug) em `coverage.json`, para o `analyze.py` reportar subconjuntos, exclusivas e nunca cobertas |
+| REQ-040 | Adaptador de mutação: converte o resultado do Infection (ou o laço `--filter`) no mesmo formato de mutantes mortos/sobreviventes por teste da STEP-027, para a mesma classificação MANTER/FUNDIR/REMOVER/REFORÇAR |
+
+| Etapa | Conteúdo | Requisitos | Testes | Aceitação |
+|---|---|---|---|---|
+| STEP-030 | Spike só leitura em **cópia** de um projeto Laravel indicado pelo usuário: rodar PHPUnit com cobertura e Infection, guardar amostras da saída e responder (a) a (d). Registrar ADR-019 com o formato escolhido e o que muda de plano | prepara REQ-039/040 | revisão manual | cada item (a)-(d) respondido com amostra real; repo-alvo e `.env`/banco reais intactos (hash antes/depois); nenhuma dependência instalada no projeto original |
+| STEP-031 | Inventário PHP + adaptador de cobertura (`tests/audit/` com `AUDIT_*` por variável, sem caminhos fixos) | REQ-038, REQ-039 | TEST-042 | fixture com XML sintético no formato real (da amostra da 030): A ⊆ B reportado, exclusivas e nunca cobertas corretas; teste sem asserção e `markTestSkipped` sinalizados; saída idêntica no formato de `coverage.json` do shell |
+| STEP-032 | Adaptador de mutação (Infection, ou `--filter` por teste conforme S-10), só em cópia, com limite de tempo e de mutantes | REQ-040 | TEST-043 | fixture: teste fraco deixa mutante vivo, forte o mata; hash do projeto real igual antes/depois; mutante que não compila/dá erro fatal descartado, não contado |
+| STEP-033 | Rodar no projeto-alvo, gerar `TEST-AUDIT.md` desse projeto com a mesma tabela e triagem. **Pausa: usuário aprova a lista**; nada é removido pela ferramenta | REQ-036 (reuso) | revisão manual | todo teste classificado; REMOVER/FUNDIR cita linhas, mutantes e o teste que o substitui |
+
+Dependências: 030 → 031 → 032 → 033; recomendo executar **depois** das STEP-027 a 029 (o formato de mutantes e a classificação ficam fixados lá). TEST-042 e TEST-043 entram em `tests/test_audit.sh` com fixtures sintéticas; sem PHP instalado a suíte pula esses testes com motivo (`skip`), nunca os desliga.
+
+| ID | Risco | P×I | Mitigação / rollback |
+|---|---|---|---|
+| RISK-023 | Testes Laravel tocam banco, fila, e-mail, rede ou `.env` reais durante a cobertura/mutação (`RefreshDatabase` apaga dados) | 3×5 = 15 | só em cópia com `APP_ENV=testing`, banco sqlite em memória ou descartável, sem copiar `.env` real (usa `.env.testing` ou variáveis explícitas); abortar se `DB_*` apontar para host não local; usuário indica e aprova o projeto-alvo; STEP-030 verifica isso primeiro |
+| RISK-024 | Cobertura por teste em PHPUnit é lenta ou imprecisa (driver ausente, cobertura de linha ≠ comportamento) | 3×3 = 9 | mesma regra da Emenda 9: cobertura **e** mutação **e** revisão humana; limite de tempo; sem remoção baseada só em cobertura |
+| RISK-025 | Formato real do PHPUnit/Infection difere do suposto e o adaptador classifica errado | 3×3 = 9 | STEP-030 colhe amostras reais antes; fixtures das etapas seguintes derivam delas |
+
+Dependência nova: PCOV (ou Xdebug) e Infection teriam de ser instalados **no projeto-alvo** (`require-dev` e extensão PHP). Isso muda o projeto do usuário, não este repo; só com aprovação explícita e, de preferência, na cópia. Nada é instalado por esta repo.
+Superfícies de segurança: execução de código do projeto-alvo (testes) em cópia local; sem rede, segredos ou credenciais lidos; `.env` nunca é aberto pela ferramenta. Rollback: `git revert` por etapa; remover os adaptadores PHP de `tests/audit/`.
+
+**Aprovação (2026-12-18):** emenda aprovada; decisão 4: executar **depois da STEP-029**. Decisões 1 a 3 (projeto Laravel, PHPUnit/Pest, instalar PCOV/Infection na cópia) ficam **pendentes** e são pré-requisito da STEP-030; sem elas a STEP-030 não começa.
+
+**Decisões do usuário (1 a 3 abertas):**
+1. Qual projeto Laravel servirá de validação (caminho) e se pode ser copiado para o scratchpad.
+2. PHPUnit, Pest ou ambos.
+3. Aceita instalar PCOV/Xdebug e Infection na **cópia** do projeto (dependência nova).
+4. Executar depois da STEP-029 (recomendado) ou antes.
+
+### Emenda 11 — Escala (4000+ testes) e skill `dev-test-audit` (2026-12-18, **PENDING_APPROVAL**)
+
+Objetivo: garantir que a auditoria das Emendas 9 e 10 funcione num projeto com mais de 4000 testes (hoje validada só em 126) e empacotá-la como skill. Porte M. Não cria ferramenta paralela: **reaproveita** `tests/audit/` e os adaptadores PHP da Emenda 10.
+
+**Confirmado:** o pedido do usuário (projeto com 4000+ testes; "pode virar skill se for mais fácil"); `tests/audit/` já tem `inventory.sh`, `coverage.sh`, `analyze.py`, `mutate.sh`/`mutate.py`; skills `dev-*` vivem em `claude/skills/<nome>/SKILL.md`.
+**Suposições:** (S-11) o projeto de 4000+ testes é o Laravel da Emenda 10 (PHPUnit ou Pest); se for outra stack, vale só a parte de escala e o adaptador novo vira outra emenda. (S-12) a cobertura por teste sai de **uma** rodada da suíte com PCOV (não 4000 rodadas); a mutação é o gargalo, não a cobertura. (S-13) a skill é uma casca fina sobre os scripts: sem a ferramenta, ela seria só texto.
+**Pendente (usuário; não bloqueia a aprovação, bloqueia STEP-030/034):** duração da suíte completa e nº de CPUs; usa `paratest`?; stack do projeto (confirma S-11); decisões 1 a 3 da Emenda 10.
+
+**Recomendação skill × ferramenta:** primeiro a ferramenta (STEP-025 a 034), depois a skill (STEP-035). A skill não é mais fácil: o trabalho está nos scripts; a skill só orquestra as fases e a pausa de aprovação. Alternativa descartada: criar a skill agora com instruções e sem script confiável (executaria a auditoria de forma ad hoc e sem evidência).
+
+**Funil (o que muda com 4000 testes).** Mutação em todos os testes é inviável; cada fase só alimenta a seguinte com o que sobrou:
+
+1. Inventário estático (todos): sem asserção, `markTestSkipped`/`Incomplete`, `test*` órfão.
+2. Cobertura por teste, uma rodada (todos): sem cobertura, cobertura idêntica ou subconjunto de outro.
+3. **Candidatos** = saída das fases 1 e 2. Mutação roda só nas linhas cobertas pelos candidatos e pelo(s) teste(s) que os dominam, e só com esses testes.
+4. Relatório em lotes: candidatos listados um a um (REMOVER/FUNDIR/REFORÇAR); o resto é agregado por arquivo/classe como MANTER, sem tabela de 4000 linhas.
+
+Cada método com `dataProvider`/dataset do Pest é **uma** unidade (os casos não são auditados separadamente).
+
+| Requisito | Descrição |
+|---|---|
+| REQ-041 | Modo escala: `analyze.py` emite a lista de candidatos e o resumo agregado; adaptadores PHP leem o XML em streaming; `mutate` aceita `AUDIT_MAX_MUTANTS`, `AUDIT_TIMEOUT`, `AUDIT_JOBS` e restringe-se aos candidatos; o relatório separa candidatos (individual) de MANTER (agregado) |
+| REQ-042 | Skill `dev-test-audit`: roda as fases na ordem, com parâmetros `AUDIT_*`, só em cópia, para na aprovação do usuário e **nunca** remove teste; a aplicação (STEP-029) continua etapa à parte |
+
+| Etapa | Conteúdo | Requisitos | Testes | Aceitação |
+|---|---|---|---|---|
+| STEP-034 | Modo escala: candidatos, resumo agregado, leitura em streaming, limites e paralelismo (`AUDIT_JOBS`) | REQ-041 | TEST-044 | fixture sintética com 4000 testes (gerada pelo teste; só inventário + `analyze.py`, sem PHP) conclui em tempo e memória limitados (valores fixados na etapa, medidos antes) e lista exatamente os candidatos plantados; saída idêntica à do modo completo nos 126 testes de bash (sem perda de candidato); limites respeitados e registrados no relatório |
+| STEP-035 | Skill `dev-test-audit` (`claude/skills/dev-test-audit/SKILL.md`), integrada ao gerador do plugin e ao `test_workflow.sh` | REQ-042 | TEST-045 | skill instalada pelo módulo claude e presente no plugin gerado; texto proíbe remoção e executa só em cópia; `./tests/run.sh` rc 0; dry-run no fixture produz o relatório sem tocar o repo (hash antes/depois) |
+
+Dependências: 031 → **034** → 032 → 033 → 035. A STEP-032 passa a depender também da 034 (o adaptador de mutação já nasce restrito a candidatos). Antes de escrever a 035, ler o gerador do plugin (STEP-015) para seguir a convenção; não lido nesta emenda.
+
+| ID | Risco | P×I | Mitigação / rollback |
+|---|---|---|---|
+| RISK-026 | Escala: XML de cobertura com 4000 testes é grande e a mutação não termina; o resultado parcial é lido como completo | 4×3 = 12 | funil; streaming; limites de tempo/mutantes; relatório declara cobertura da amostra ("N de M candidatos mutados"); sem remoção baseada em candidato não mutado; `AUDIT_JOBS` baixo por padrão |
+| RISK-027 | Skill dá falsa sensação de segurança ou é tratada como autorização para apagar testes | 2×4 = 8 | skill só gera relatório; aplicação exige a STEP-029 e aprovação do usuário por lista; `git revert` e remoção do diretório da skill |
+
+Superfícies de segurança: nenhuma nova além da Emenda 10 (execução de testes do projeto-alvo em cópia; RISK-023 vale aqui). Sem migration, configuração ou dependência nova. Rollback: remover `claude/skills/dev-test-audit/` e reverter o modo escala.
+
+Refatoração oportuna (fora do plano): paralelizar `coverage.sh` do shell caso suítes bash grandes apareçam.
+
+**Decisões do usuário (aprovação):** (1) aprovar a Emenda 11; (2) responder as pendências acima (duração da suíte, CPUs, `paratest`, stack).
+
 ## 14. Critérios gerais de conclusão
 
 - Todos os STEPs em `APPROVED` após revisão.
