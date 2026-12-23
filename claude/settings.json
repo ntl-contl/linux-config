@@ -1,23 +1,4 @@
 {
-  "model": "sonnet",
-  "workflowKeywordTriggerEnabled": false,
-  "language": "Portuguese(Brazil)",
-  "theme": "dark-ansi",
-  "autoCompactEnabled": true,
-  "autoCompactWindow": 183000,
-  "modelSettings": {
-    "claude-sonnet-5-5": {
-      "effortLevel": "medium"
-    }
-  },
-  "extraKnownMarketplaces": {
-    "claude-plugins-official": {
-      "source": {
-        "source": "git",
-        "url": "https://github.com/anthropics/claude-plugins-official.git"
-      }
-    }
-  },
   "permissions": {
     "allow": [
       "Bash(git status:*)",
@@ -80,6 +61,7 @@
       "Write(**/.git/hooks/**)"
     ]
   },
+  "model": "sonnet",
   "hooks": {
     "SessionStart": [
       {
@@ -135,5 +117,23 @@
         ]
       }
     ]
-  }
+  },
+  "workflowKeywordTriggerEnabled": false,
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/anthropics/claude-plugins-official.git"
+      }
+    }
+  },
+  "language": "Portuguese(Brazil)",
+  "modelSettings": {
+    "claude-sonnet-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "autoCompactWindow": 183000,
+  "theme": "dark-ansi",
+  "autoCompactEnabled": true
 }

@@ -131,3 +131,15 @@ export PATH="$HOME/.config/emacs/bin:$PATH"
 if [ -f ~/.devenv ]; then
     source ~/.devenv
 fi
+
+# /home/dev/code
+alias core='cd /home/dev/code/ipag-environment/ipag-core'
+alias backoffice='cd /home/dev/code/backoffice-app'
+alias painel='cd /home/dev/code/ipag-painel-reactjs'
+alias psp='cd /home/dev/code/ipag-psp-gw'
+alias docs='cd /home/dev/code/docs-ipag'
+alias weqi='cd /home/dev/code/weqi-sdk-php'
+alias fiserv='cd /home/dev/code/payment-gateway-fiserv-adapter'
+
+
+
