@@ -1,4 +1,8 @@
 {
+  "enabledPlugins": {
+    "obsidian@synced": false,
+    "dev-workflow@synced": false
+  },
   "permissions": {
     "defaultMode": "auto",
     "allow": [

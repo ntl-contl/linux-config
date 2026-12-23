@@ -1,6 +1,6 @@
 ---
 name: dev-retro
-description: Retrospectiva do dev-workflow: mede as execuções, reúne lições e propõe melhorias nas skills, aplicadas só com aprovação.
+description: "Retrospectiva do dev-workflow: mede as execuções, reúne lições e propõe melhorias nas skills, aplicadas só com aprovação."
 argument-hint: "[período, projetos ou problema observado]"
 disable-model-invocation: true
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/../shared/scripts/context.py retro)

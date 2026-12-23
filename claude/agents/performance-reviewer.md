@@ -1,6 +1,6 @@
 ---
 name: performance-reviewer
-description: Análise de performance somente leitura: queries, algoritmos, memória, I/O, concorrência, cache e filas.
+description: "Análise de performance somente leitura: queries, algoritmos, memória, I/O, concorrência, cache e filas."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: medium

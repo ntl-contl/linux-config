@@ -1,6 +1,6 @@
 ---
 name: security-auditor
-description: Auditoria de segurança somente leitura: autenticação, autorização, entrada, exposição de dados, segredos, dependências e configuração.
+description: "Auditoria de segurança somente leitura: autenticação, autorização, entrada, exposição de dados, segredos, dependências e configuração."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: medium

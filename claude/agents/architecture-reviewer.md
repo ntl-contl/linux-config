@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Revisão arquitetural somente leitura: responsabilidades, acoplamento, dependências, limites e evolução. Para mudanças de porte G.
+description: "Revisão arquitetural somente leitura: responsabilidades, acoplamento, dependências, limites e evolução. Para mudanças de porte G."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: medium

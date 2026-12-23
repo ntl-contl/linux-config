@@ -1,6 +1,6 @@
 ---
 name: dev-release
-description: Valida e prepara uma release: revisões, testes, migrations, dependências, configuração, changelog, deploy e rollback.
+description: "Valida e prepara uma release: revisões, testes, migrations, dependências, configuração, changelog, deploy e rollback."
 argument-hint: "[versão, branch ou ambiente]"
 disable-model-invocation: true
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/../shared/scripts/context.py release)
