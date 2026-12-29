@@ -132,14 +132,25 @@ if [ -f ~/.devenv ]; then
     source ~/.devenv
 fi
 
+#GIT atalhos
+alias status='git status -s'
+alias master='git checkout master'
+
 # /home/dev/code
-alias core='cd /home/dev/code/ipag-environment/ipag-core'
 alias backoffice='cd /home/dev/code/backoffice-app'
-alias painel='cd /home/dev/code/ipag-painel-reactjs'
-alias psp='cd /home/dev/code/ipag-psp-gw'
+alias cerc='cd /home/dev/code/cerc-php-sdk'
+alias conciliator='cd /home/dev/code/conciliator-app'
 alias docs='cd /home/dev/code/docs-ipag'
-alias weqi='cd /home/dev/code/weqi-sdk-php'
+alias app='cd /home/dev/code/ipag-app'
+alias checkout='cd /home/dev/code/ipag-checkout'
+alias appcheckout='cd /home/dev/code/ipag-checkout-app'
+alias environment='cd /home/dev/code/ipag-environment'
+alias core='cd /home/dev/code/ipag-environment/ipag-core'
+alias onboarding='cd /home/dev/code/ipag-onboarding'
+alias painel='cd /home/dev/code/ipag-painel-reactjs'
+alias iprometheus='cd /home/dev/code/ipag-prometheus'
+alias psp='cd /home/dev/code/ipag-psp-gw'
 alias fiserv='cd /home/dev/code/payment-gateway-fiserv-adapter'
+alias weqi='cd /home/dev/code/weqi-sdk-php'
 
-
-
+export CLAUDE_CODE_TMPDIR="$HOME/.cache/claude/tmp"
