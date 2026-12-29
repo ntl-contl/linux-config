@@ -1,11 +1,13 @@
 # linux-config
 
 Minhas configurações do Linux (Mint/Ubuntu) versionadas para replicar em
-outras máquinas: **tmux**, **bash** e **Claude Code** (skills, agents,
-`CLAUDE.md` e `settings.json` de dois perfis).
+outras máquinas: **tmux**, **bash** e **Claude Code** (skills, agents, hooks e
+a parte comum do `CLAUDE.md` e do `settings.json`).
 
 O `install.sh` cria **symlinks** do HOME para este repositório. Editar
-`~/.tmux.conf` é editar `tmux/tmux.conf` aqui: basta commitar.
+`~/.tmux.conf` é editar `tmux/tmux.conf` aqui: basta commitar. A exceção são o
+`CLAUDE.md` e o `settings.json` do Claude Code, que são
+[arquivos locais de cada máquina](#claude-code-o-que-é-comum-e-o-que-é-da-máquina).
 
 ## Máquina nova
 
@@ -37,10 +39,10 @@ Depois, abra um terminal novo (ou `source ~/.bashrc`) e, dentro do tmux,
 | `claude` | `claude/skills/<skill>/` | `~/.claude/skills/<skill>` |
 | | `claude/agents/<agent>.md` | `~/.claude/agents/` |
 | | `claude/hooks/*.sh` | `~/.claude/hooks/` |
-| | `claude/CLAUDE.md`, `claude/settings.json` | `~/.claude/CLAUDE.md`, `~/.claude/settings.json` |
+| | `claude/common.md` (importado) | `~/.claude/CLAUDE.md` (arquivo local) |
+| | `claude/settings.json` (base) | `~/.claude/settings.json` (arquivo local) |
 
-Um único conjunto de config do Claude Code (skills, agents, hooks, `CLAUDE.md`,
-`settings.json`). Sem nome, instala no perfil `default` (`~/.claude`). Para
+Um único conjunto comum de config do Claude Code para todos os perfis. Sem nome, instala no perfil `default` (`~/.claude`). Para
 instalar outros perfis com a mesma config:
 
 ```
@@ -57,6 +59,23 @@ Dependem de `jq`.
 Pacotes (`--packages`): `packages/apt.txt` (tmux, git, fzf, zoxide, curl,
 shellcheck, python3). Também clona o [TPM](https://github.com/tmux-plugins/tpm)
 e, depois dos links, instala os plugins declarados no `tmux.conf`.
+
+## Claude Code: o que é comum e o que é da máquina
+
+`~/.claude/CLAUDE.md` e `~/.claude/settings.json` são arquivos de cada máquina.
+O repositório guarda só o que vale em todas.
+
+- **`CLAUDE.md`**: o local começa com `@<repo>/claude/common.md` e o resto é
+  livre. O instalador só acrescenta ou corrige essa linha.
+- **`settings.json`**: o instalador junta a base `claude/settings.json` com o
+  seu arquivo, comparando com a base aplicada da última vez
+  (`~/.claude/.settings.base.json`). O que a máquina mudou ou apagou prevalece;
+  o que só a base mudou é atualizado; nas listas (permissões) os itens se somam,
+  e sai o que saiu da base. Precisa de `jq`.
+
+Depois de um `git pull` que mude o `settings.json`, rode
+`./install.sh --only claude`. O `common.md` vale na hora. O que for feito pelo
+`/config` fica só nesta máquina: para levar às outras, copie para a base.
 
 ## Opções do install.sh
 
@@ -76,11 +95,10 @@ sendo processados; com `--check`, itens fora do esperado), `2` uso inválido.
 - Arquivos que já existiam no destino nunca são apagados: vão para
   `~/.dotfiles-backup/<data-hora>-<pid>/`, com o mesmo caminho relativo
   ao HOME.
-- `./install.sh --uninstall` remove só os links que apontam para este
-  repositório. Ele **não restaura** os backups: copie-os de volta à mão se
-  quiser. Atenção: sem o link, o perfil do Claude fica **sem
-  `settings.json`** (o Claude Code volta aos padrões) até você restaurar
-  o backup ou instalar de novo.
+- `./install.sh --uninstall` remove os links que apontam para este
+  repositório e a linha de import do `CLAUDE.md`. Ele **não restaura** os
+  backups. O `settings.json` local é preservado e ainda cita os hooks
+  removidos: ajuste-o se não for reinstalar.
 - Rodar o `install.sh` de novo é seguro: o que já está certo é mantido,
   e links para skills/agents removidos do repo são limpos.
 
@@ -114,12 +132,13 @@ arquivos com `sed -i` ou antes de commitar.
 
 | Estado | Significado | O que fazer |
 |---|---|---|
-| `OK` | link para o repo | nada |
+| `OK` | link para o repo, ou arquivo local em dia | nada |
 | `AUSENTE` | não existe (inclui skill/agent novo no repo) | `./install.sh` |
 | `LINK_OUTRO` | link para outro lugar (por exemplo, outro clone) | `./install.sh` (o link vai para o backup) |
 | `QUEBRADO` | link cujo alvo não existe | `./install.sh` |
 | `ARQUIVO_IGUAL` | virou arquivo comum, mas é igual ao repo | `./install.sh` (sem perda) |
 | `ARQUIVO_DIFERENTE` | virou arquivo comum e **difere** do repo | copie as mudanças para o repo (`diff -r <repo> <HOME>`) e depois `./install.sh` |
+| `DESATUALIZADO` | arquivo local sem o import ou sem as mudanças da base | `./install.sh` (o local é mantido) |
 | `ORFAO` | link para algo que não existe mais no repo | `./install.sh` remove |
 | `ERRO` | origem ou destino inválido; um ancestral do destino é um arquivo; o destino não pode ser lido; ou o diretório onde o link seria criado não aceita escrita (sem `w` ou `x`), de modo que o `./install.sh` falharia | corrigir o módulo, mover o arquivo do caminho ou ajustar a permissão (`chmod u+rwx <dir>`) e rodar o `--check` de novo |
 
@@ -134,9 +153,9 @@ arquivos com `sed -i` ou antes de commitar.
   o `--check` mostra isso sem alterar nada;
   nesse caso, copie as mudanças para o repo e rode o `install.sh` (o
   arquivo vai para o backup e o link volta).
-- O Claude Code grava o `settings.json` **através** do link (verificado
-  na versão 2.1.345), então mudanças feitas pelo `/config` ou por
-  `claude plugin …` aparecem no `git diff`.
+- Instruções e settings do Claude Code para todas as máquinas: `claude/common.md`
+  e `claude/settings.json`. Só desta: `~/.claude/CLAUDE.md` e
+  `~/.claude/settings.json`.
 - Nova skill: crie `claude/skills/<nome>/SKILL.md` e rode `./install.sh
   --only claude`. Novo agent: `claude/agents/<nome>.md`, idem.
 - Skills baixadas/gerenciadas pelo Claude Code (`skills/synced/`,
@@ -145,8 +164,8 @@ arquivos com `sed -i` ou antes de commitar.
 ## O que nunca entra no repositório
 
 O `.gitignore` de `claude/` funciona como **lista de permissão**: na raiz
-de `claude/` só entram `agents/`, `hooks/`, `skills/`, `CLAUDE.md` e
-`settings.json` (único, compartilhado por todos os perfis). Tudo o mais (sessões, projetos,
+de `claude/` só entram `agents/`, `hooks/`, `skills/`, `common.md` e
+`settings.json` (a parte comum a todos os perfis). Tudo o mais (sessões, projetos,
 histórico, plugins, caches, telemetria e qualquer arquivo novo que o
 Claude Code venha a criar) fica de fora. Credenciais
 (`.credentials.json`, `.claude.json*`, `history.jsonl`,
@@ -179,6 +198,7 @@ exemplo, a varredura de segredos fora de um clone do git).
 ```
 install.sh                 ponto de entrada
 lib/common.sh              link/backup/unlink, dry-run, contadores
+lib/claude-local.sh        CLAUDE.md e settings.json locais da máquina
 modules/{tmux,bash,claude}.sh   origem -> destino de cada módulo
 scripts/install-packages.sh     apt, TPM e plugins do tmux
 scripts/build-plugin.sh         gera o plugin dev-workflow
@@ -191,4 +211,4 @@ docs/dev-workflow/         roadmap, decisões (ADR), status e revisões
 
 Para um módulo novo: crie `modules/<nome>.sh` com uma função
 `<nome>_items` que chama `item <origem-no-repo> <destino-no-home>` para
-cada arquivo (ver ADR-006 em `docs/dev-workflow/DECISIONS.md`).
+cada arquivo a linkar (ver ADR-006 em `docs/dev-workflow/DECISIONS.md`).

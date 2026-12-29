@@ -74,7 +74,7 @@ COUNT_PRUNED=0
 COUNT_DIVERGED=0
 COUNT_ERRORS=0
 # Estados do --check (STEP-010): estado -> quantidade.
-declare -gA CHECK_COUNT=([OK]=0 [AUSENTE]=0 [LINK_OUTRO]=0 [QUEBRADO]=0 [ARQUIVO_IGUAL]=0 [ARQUIVO_DIFERENTE]=0 [ORFAO]=0 [ERRO]=0)
+declare -gA CHECK_COUNT=([OK]=0 [AUSENTE]=0 [LINK_OUTRO]=0 [QUEBRADO]=0 [ARQUIVO_IGUAL]=0 [ARQUIVO_DIFERENTE]=0 [DESATUALIZADO]=0 [ORFAO]=0 [ERRO]=0)
 
 # ----------------------------------------------------------------------
 # Logging (só caminhos; nunca conteúdo de arquivos)
@@ -340,6 +340,7 @@ print_summary() {
     [[ "${DRY_RUN}" == "1" ]] && mode=" (dry-run: nada foi alterado)"
     printf '\nResumo%s\n' "${mode}"
     printf '  links criados:    %d\n' "${COUNT_LINKED}"
+    printf '  arquivos locais:  %d\n' "${COUNT_WRITTEN:-0}"
     printf '  já corretos:      %d\n' "${COUNT_OK}"
     printf '  backups:          %d\n' "${COUNT_BACKED_UP}"
     printf '  links removidos:  %d\n' "${COUNT_UNLINKED}"
@@ -474,10 +475,10 @@ check_problem_count() {
 print_check_summary() {
     local st
     printf '\nResumo (--check: nada foi alterado)\n'
-    for st in OK AUSENTE LINK_OUTRO QUEBRADO ARQUIVO_IGUAL ARQUIVO_DIFERENTE ORFAO ERRO; do
+    for st in OK AUSENTE LINK_OUTRO QUEBRADO ARQUIVO_IGUAL ARQUIVO_DIFERENTE DESATUALIZADO ORFAO ERRO; do
         printf '  %-18s %d\n' "${st}:" "${CHECK_COUNT[${st}]}"
     done
     if [[ "$(check_problem_count)" -gt 0 ]]; then
-        printf '\nHá itens fora do estado esperado. ./install.sh corrige AUSENTE, LINK_OUTRO, QUEBRADO, ARQUIVO_IGUAL e ORFAO;\nem ARQUIVO_DIFERENTE, copie antes as mudanças para o repo (o original iria para ~/.dotfiles-backup/).\n'
+        printf '\nHá itens fora do estado esperado. ./install.sh corrige AUSENTE, LINK_OUTRO, QUEBRADO, ARQUIVO_IGUAL, DESATUALIZADO e ORFAO;\nem ARQUIVO_DIFERENTE, copie antes as mudanças para o repo (o original iria para ~/.dotfiles-backup/).\n'
     fi
 }

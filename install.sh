@@ -25,6 +25,8 @@ usage() {
 Uso: $(basename "$0") [opções]
 
 Cria symlinks no HOME para as configurações deste repositório.
+O CLAUDE.md e o settings.json do Claude Code são arquivos locais, que só
+aproveitam a parte comum daqui.
 Arquivos existentes são movidos para ~/.dotfiles-backup/ (nunca apagados).
 
 Opções:
@@ -129,6 +131,8 @@ REPO_DIR="${SCRIPT_DIR}"
 unset BACKUP_DIR _DOTFILES_COMMON_LOADED
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh" || exit 1
+# shellcheck source=lib/claude-local.sh
+source "${SCRIPT_DIR}/lib/claude-local.sh" || exit 1
 
 for m in "${SELECTED[@]}"; do
     # shellcheck source=/dev/null
@@ -167,8 +171,6 @@ fi
 
 # Diretórios que recebem itens; neles são procurados links órfãos (REV-013).
 declare -A DEST_DIRS=()
-UNLINKED_SETTINGS=0
-
 # `item` é chamada pelas funções <módulo>_items (ADR-006). Um item com erro
 # não interrompe os demais: o erro é contado e reportado no fim.
 install_item() {
@@ -180,11 +182,7 @@ install_item() {
 
 uninstall_item() {
     DEST_DIRS["$(dirname -- "$2")"]=1
-    local before="${COUNT_UNLINKED}"
     unlink_item "$2" || true
-    if [[ "${COUNT_UNLINKED}" -gt "${before}" && "$2" == */settings.json ]]; then
-        UNLINKED_SETTINGS=1
-    fi
 }
 
 # Diagnóstico: só classifica, nunca altera (ADR-011).
@@ -195,12 +193,15 @@ check_item_registered() {
 
 if [[ "${CHECK}" -eq 1 ]]; then
     item() { check_item_registered "$@"; }
+    local_item() { local_check "$@" || true; }
     action="verificando"
 elif [[ "${UNINSTALL}" -eq 1 ]]; then
     item() { uninstall_item "$@"; }
+    local_item() { local_uninstall "$@" || true; }
     action="desinstalando"
 else
     item() { install_item "$@"; }
+    local_item() { local_install "$@" || true; }
     action="instalando"
 fi
 
@@ -241,14 +242,6 @@ print_summary
 
 if [[ "${PLUGINS_FAILED}" -eq 1 ]]; then
     log_error "falha na instalação dos plugins do tmux (os links foram criados); rode de novo: ${pkg_script} --plugins"
-fi
-
-if [[ "${UNLINKED_SETTINGS}" -eq 1 ]]; then
-    if [[ "${DRY_RUN}" -eq 1 ]]; then
-        log_warn "settings.json do Claude Code seria removido: o perfil voltaria às configurações padrão até você restaurar o original de ${HOME}/.dotfiles-backup/ (ou reinstalar)."
-    else
-        log_warn "settings.json do Claude Code foi removido: o perfil volta às configurações padrão até você restaurar o original de ${HOME}/.dotfiles-backup/ (ou reinstalar)."
-    fi
 fi
 
 [[ "${COUNT_ERRORS}" -eq 0 && "${PLUGINS_FAILED}" -eq 0 ]]

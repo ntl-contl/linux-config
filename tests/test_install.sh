@@ -40,6 +40,7 @@ copy_repo() {
 }
 
 # Pares "<origem> -> <destino>" que os módulos declaram para este HOME.
+# Com EXPECTED_LOCAL=1, também os arquivos locais (que não são links).
 expected_pairs() { # [repo] [módulos...]
     local repo="${1:-${REPO_ROOT}}"; shift || true
     local mods=("$@"); [[ ${#mods[@]} -gt 0 ]] || mods=(tmux bash claude)
@@ -53,6 +54,8 @@ expected_pairs() { # [repo] [módulos...]
         source "${repo}/lib/common.sh"
         # shellcheck disable=SC2317  # chamada indiretamente pelos módulos
         item() { printf '%s -> %s\n' "$1" "$2"; }
+        # shellcheck disable=SC2317
+        local_item() { [[ -z "${EXPECTED_LOCAL:-}" ]] || printf '%s -> %s\n' "$2" "$3"; }
         for m in "${mods[@]}"; do
             # shellcheck source=/dev/null
             source "${repo}/modules/${m}.sh"
@@ -174,7 +177,8 @@ t003_idempotente() {
     assert_eq "${RC}" 0 "2ª execução"
     assert_eq "$(summary_value 'links criados')" 0 "2ª: links criados"
     assert_eq "$(summary_value 'backups')" 0 "2ª: backups"
-    assert_eq "$(summary_value 'já corretos')" "$(expected_pairs | wc -l)" "2ª: já corretos"
+    assert_eq "$(summary_value 'já corretos')" "$(expected_count)" "2ª: já corretos"
+    assert_eq "$(summary_value 'arquivos locais')" 0 "2ª: arquivos locais"
     assert_eq "$(snapshot "${HOME}")" "${before}" "HOME após a 2ª execução"
 }
 
@@ -214,7 +218,8 @@ t006_uninstall() {
     assert_link_to "${HOME}/.claude/skills/minha-skill" /etc/hostname
     assert_eq "$(cat "${HOME}/.arquivo-alheio")" "meu" "arquivo alheio"
     assert_eq "$(summary_value 'links removidos')" "$(expected_pairs | wc -l)" "resumo: links removidos"
-    grep -q 'settings.json do Claude Code foi removido' "${SANDBOX}/err" || fail "sem aviso do settings.json"
+    grep -q "preservado (local da máquina): ${HOME}/.claude/settings.json" "${SANDBOX}/err" || fail "sem aviso do settings.json"
+    [[ -f "${HOME}/.claude/settings.json" ]] || fail "settings.json local removido"
     # --only no uninstall
     install
     install --uninstall --only tmux
@@ -334,7 +339,7 @@ t_rev017_ambiente_ignorado() {
     [[ ! -e "${SANDBOX}/relativo" ]] || fail "backup gravado em caminho relativo"
 }
 
-# REV-019 — --uninstall --dry-run: nada muda e o aviso fala no condicional.
+# REV-019 — --uninstall --dry-run: nada muda.
 t_rev019_uninstall_dry_run() {
     install
     local before
@@ -342,9 +347,7 @@ t_rev019_uninstall_dry_run() {
     install --uninstall --dry-run
     assert_eq "${RC}" 0 "código de saída"
     assert_eq "$(snapshot "${HOME}")" "${before}" "HOME após --uninstall --dry-run"
-    assert_eq "$(grep -c '^\[dry-run\] rm -- ' "${SANDBOX}/out")" "$(expected_pairs | wc -l)" "remoções listadas"
-    grep -q 'settings.json do Claude Code seria removido' "${SANDBOX}/err" || fail "aviso no condicional ausente: $(err)"
-    if grep -q 'foi removido' "${SANDBOX}/err"; then fail "aviso afirma remoção no dry-run"; fi
+    assert_eq "$(grep -c '^\[dry-run\] rm -- ' "${SANDBOX}/out")" "$(( $(expected_pairs | wc -l) + 1 ))" "remoções: links e o CLAUDE.md só com o import"
 }
 
 # REV-020 — `sh install.sh`: mensagem clara, código 2, nada alterado.
@@ -361,7 +364,7 @@ t_rev020_sh() {
 # ----------------------------------------------------------------------
 
 # Número de itens que os módulos declaram para este HOME.
-expected_count() { expected_pairs "${REPO_ROOT}" | wc -l; }
+expected_count() { EXPECTED_LOCAL=1 expected_pairs "${REPO_ROOT}" "$@" | wc -l; }
 # Valor de uma linha do resumo do --check ("  ESTADO:   N").
 check_value() { sed -n "s/^  $1: *\([0-9]*\)\$/\1/p" "${SANDBOX}/out"; }
 
@@ -372,7 +375,7 @@ t019_check_instalacao_integra() {
     assert_eq "${RC}" 0 "código de saída do --check ($(err))"
     assert_eq "$(check_value OK)" "$(expected_count)" "itens OK"
     local st
-    for st in AUSENTE LINK_OUTRO QUEBRADO ARQUIVO_IGUAL ARQUIVO_DIFERENTE ORFAO ERRO; do
+    for st in AUSENTE LINK_OUTRO QUEBRADO ARQUIVO_IGUAL ARQUIVO_DIFERENTE DESATUALIZADO ORFAO ERRO; do
         assert_eq "$(check_value "${st}")" 0 "${st}"
     done
     [[ -z "$(err)" ]] || fail "--check íntegro não deveria emitir avisos: $(err)"
@@ -437,9 +440,9 @@ t020c_check_ancestral_arquivo() {
     printf 'não sou diretório\n' > "${HOME}/.claude-terminal"
     install --check --only claude default terminal
     assert_eq "${RC}" 1 "código de saída do --check"
-    local n; n="$(expected_pairs "${REPO_ROOT}" claude | grep -c -- "-> ${HOME}/.claude-terminal/")"
+    local n; n="$(EXPECTED_LOCAL=1 expected_pairs "${REPO_ROOT}" claude | grep -c -- "-> ${HOME}/.claude-terminal/")"
     assert_eq "$(check_value ERRO)" "${n}" "itens do perfil terminal em ERRO"
-    assert_eq "$(check_value AUSENTE)" "$(( $(expected_pairs "${REPO_ROOT}" claude | wc -l) - n ))" "só o perfil sem problema fica AUSENTE"
+    assert_eq "$(check_value AUSENTE)" "$(( $(expected_count claude) - n ))" "só o perfil sem problema fica AUSENTE"
     grep -q 'não é um diretório' "${SANDBOX}/err" || fail "mensagem do ERRO: $(err)"
     [[ "$(cat "${HOME}/.claude-terminal")" == "não sou diretório" ]] || fail "o --check alterou o arquivo"
     # consistência: o instalador de fato falha nesse estado
@@ -542,7 +545,7 @@ t022_check_argumentos() {
     assert_eq "${RC}" 0 "--check --only tmux"
     assert_eq "$(check_value OK)" 1 "só o tmux foi verificado"
     install --check --only claude
-    assert_eq "$(check_value OK)" "$(expected_pairs "${REPO_ROOT}" claude | wc -l)" "só o claude foi verificado"
+    assert_eq "$(check_value OK)" "$(expected_count claude)" "só o claude foi verificado"
     command -v sh >/dev/null || skip "sh não disponível"
     RC=0; (cd "${SANDBOX}" && sh "${INSTALL}" --check) >"${SANDBOX}/out" 2>"${SANDBOX}/err" || RC=$?
     assert_eq "${RC}" 2 "sh install.sh --check"

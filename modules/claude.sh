@@ -3,10 +3,12 @@
 # modules/claude.sh — mapa de links do Claude Code (STEP-004).
 #
 # Contrato de módulo (ADR-006): define `claude_items`, que declara cada par
-# origem -> destino chamando `item <origem-no-repo> <destino-no-home>`.
-# A função `item` é fornecida por quem chama. Requer REPO_DIR e HOME.
+# origem -> destino chamando `item <origem-no-repo> <destino-no-home>` (link)
+# ou `local_item <import|settings> <origem> <destino>` (arquivo da máquina,
+# ver lib/claude-local.sh). Ambas são fornecidas por quem chama. Requer
+# REPO_DIR e HOME.
 #
-# Fonte única (ADR-003): as mesmas skills, agents e CLAUDE.md do repo são
+# Fonte única (ADR-003): as mesmas skills, agents e hooks do repo são
 # linkados em todos os perfis. Links granulares, um por skill e por agent
 # (ADR-002): os diretórios skills/ e agents/ dos perfis continuam reais,
 # para que o conteúdo gerenciado pelo Claude Code (skills/synced,
@@ -16,10 +18,8 @@
 # claude/agents/*.md: para versionar uma skill nova, basta colocá-la no
 # repo e rodar o instalador de novo.
 #
-# settings.json e hooks: um só, compartilhado por todos os perfis
-# (claude/settings.json, claude/hooks/*.sh). O Claude Code grava através do
-# link sem substituí-lo (validado no STEP-005, TEST-016), então as alterações
-# feitas pelo /config ou por `claude plugin` chegam direto ao repositório.
+# CLAUDE.md e settings.json NÃO são links: cada máquina tem os seus, que
+# importam claude/common.md e juntam claude/settings.json (a base comum).
 #
 # Perfis: CLAUDE_PROFILE_NAMES (definida por quem chama; padrão "default").
 #   default   -> ~/.claude
@@ -42,7 +42,7 @@ claude_items() {
         dir="${HOME}/$(claude_profile_dir "${profile}")"
 
         if [[ -f "${REPO_DIR}/claude/settings.json" ]]; then
-            item "${REPO_DIR}/claude/settings.json" "${dir}/settings.json"
+            local_item settings "${REPO_DIR}/claude/settings.json" "${dir}/settings.json"
         fi
 
         for path in "${REPO_DIR}"/claude/hooks/*.sh; do
@@ -63,8 +63,8 @@ claude_items() {
             item "${path}" "${dir}/agents/${path##*/}"
         done
 
-        if [[ -f "${REPO_DIR}/claude/CLAUDE.md" ]]; then
-            item "${REPO_DIR}/claude/CLAUDE.md" "${dir}/CLAUDE.md"
+        if [[ -f "${REPO_DIR}/claude/common.md" ]]; then
+            local_item import "${REPO_DIR}/claude/common.md" "${dir}/CLAUDE.md"
         fi
     done
 }

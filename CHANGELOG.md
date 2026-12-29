@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versionamento semântico (0.x).
 
+## [Unreleased]
+
+### Changed
+- `~/.claude/CLAUDE.md` e `~/.claude/settings.json` deixam de ser links e passam a ser arquivos locais de cada máquina: o primeiro importa `claude/common.md` (antes `claude/CLAUDE.md`); o segundo é a junção em três vias de `claude/settings.json` com o que a máquina mudou.
+- `--check` ganha o estado `DESATUALIZADO`; `--uninstall` preserva o `settings.json` local.
+
+### Migração
+- Depois do `git pull`, rode `./install.sh --only claude` em cada máquina. Até lá o link antigo do `CLAUDE.md` fica quebrado. O que estiver só no `settings.json` que você quer manter deve continuar nele antes de instalar.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

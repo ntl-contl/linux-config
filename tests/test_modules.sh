@@ -24,6 +24,8 @@ load_all() {
     REPO_DIR="${REPO_ROOT}"
     # shellcheck source=SCRIPTDIR/../lib/common.sh
     source "${REPO_ROOT}/lib/common.sh"
+    # shellcheck source=SCRIPTDIR/../lib/claude-local.sh
+    source "${REPO_ROOT}/lib/claude-local.sh"
     # shellcheck source=SCRIPTDIR/../modules/tmux.sh
     source "${REPO_ROOT}/modules/tmux.sh"
     # shellcheck source=SCRIPTDIR/../modules/bash.sh
@@ -37,6 +39,8 @@ load_all() {
 collect_items() { # <função-do-módulo>
     # shellcheck disable=SC2317
     item() { printf '%s -> %s\n' "$1" "$2"; }
+    # shellcheck disable=SC2317
+    local_item() { printf '%s -> %s\n' "$2" "$3"; }
     "$1"
 }
 
@@ -44,6 +48,8 @@ collect_items() { # <função-do-módulo>
 install_module() { # <função-do-módulo>
     # shellcheck disable=SC2317
     item() { link_item "$1" "$2"; }
+    # shellcheck disable=SC2317
+    local_item() { local_install "$@"; }
     "$1" >/dev/null
 }
 
@@ -220,8 +226,7 @@ t_modulos_idempotentes_e_com_backup() {
 # nomes pessoais): skills = diretórios em claude/skills, agents = *.md.
 expected_claude_names() {
     (cd "${REPO_ROOT}/claude" && { find skills -mindepth 1 -maxdepth 1 -type d ! -name '.*' ! -name synced
-                                   find agents -mindepth 1 -maxdepth 1 -type f -name '*.md'
-                                   [[ -f CLAUDE.md ]] && echo CLAUDE.md; } | LC_ALL=C sort)
+                                   find agents -mindepth 1 -maxdepth 1 -type f -name '*.md'; } | LC_ALL=C sort)
 }
 
 t_claude_items_contrato() {
@@ -231,16 +236,16 @@ t_claude_items_contrato() {
     [[ -n "$(expected_claude_names)" ]] || fail "repositório sem itens do claude"
     dir="${HOME}/.claude"
     expected="$(expected_claude_names | sed "s|.*|${REPO_ROOT}/claude/& -> ${dir}/&|")"
-    got="$(grep -F -- "-> ${dir}/" <<<"${items}" | grep -v -e '/settings.json$' -e '/hooks/' | LC_ALL=C sort)"
+    got="$(grep -F -- "-> ${dir}/" <<<"${items}" | grep -v -e '/settings.json$' -e '/CLAUDE.md$' -e '/hooks/' | LC_ALL=C sort)"
     assert_eq "${got}" "${expected}" "pares do perfil default"
-    # + settings.json e hooks (t_claude_settings_e_hooks)
-    local extra=$(( 1 + $(find "${REPO_ROOT}/claude/hooks" -name '*.sh' | wc -l) ))
+    # + settings.json, CLAUDE.md e hooks (t_claude_settings_e_hooks)
+    local extra=$(( 2 + $(find "${REPO_ROOT}/claude/hooks" -name '*.sh' | wc -l) ))
     assert_eq "$(wc -l <<<"${items}")" "$(( $(expected_claude_names | wc -l) + extra ))" "total de pares"
     if grep -qE '~ ->|/synced|/\.trash' <<<"${items}"; then fail "item gerenciado ou backup na lista: ${items}"; fi
 }
 
 # Repo falso com conteúdo que NÃO pode ser linkado: synced/, .trash/,
-# backup de editor, arquivo que não é .md, e sem CLAUDE.md.
+# backup de editor, arquivo que não é .md, e sem common.md.
 t_claude_ignora_conteudo_gerenciado() {
     CLAUDE_PROFILE_NAMES=(default terminal)
     local repo="${SANDBOX}/repo"
@@ -301,6 +306,8 @@ t010_conteudo_gerenciado_intacto() {
     # remove os links criados e compara com o estado inicial
     # shellcheck disable=SC2317  # chamada indiretamente por claude_items
     item() { unlink_item "$2"; }
+    # shellcheck disable=SC2317
+    local_item() { local_uninstall "$@"; }
     claude_items >/dev/null
     # A instalação cria <perfil>/agents/, que fica vazio após a remoção dos
     # links. Remove só esse diretório, com rmdir (falha se não estiver vazio),
@@ -309,6 +316,10 @@ t010_conteudo_gerenciado_intacto() {
     for p in .claude .claude-terminal; do
         rmdir -- "${HOME}/${p}/hooks" || fail "${p}/hooks ausente ou não vazio após a remoção"
         rmdir -- "${HOME}/${p}/agents" || fail "${p}/agents ausente ou não vazio após a remoção"
+    done
+    # o settings.json é da máquina e fica; a base aplicada também
+    for p in .claude .claude-terminal; do
+        rm -- "${HOME}/${p}/settings.json" "${HOME}/${p}/.settings.base.json"
     done
     after="$(snapshot "${HOME}")"
     assert_eq "${after}" "${before}" "HOME após instalar e remover"
@@ -322,10 +333,9 @@ t_claude_migracao_de_copias_reais() {
     CLAUDE_PROFILE_NAMES=(default terminal)
     load_all
     local name p n
-    n="$(expected_claude_names | grep -vc '^CLAUDE.md$')"
+    n="$(expected_claude_names | wc -l)"
     for p in .claude .claude-terminal; do
         while IFS= read -r name; do
-            [[ "${name}" == CLAUDE.md ]] && continue
             mkdir -p "$(dirname "${HOME}/${p}/${name}")"
             cp -r "${REPO_ROOT}/claude/${name}" "${HOME}/${p}/${name}"
         done < <(expected_claude_names)
@@ -348,7 +358,7 @@ t_claude_migracao_de_copias_reais() {
 # settings.json por perfil (STEP-005)
 # ----------------------------------------------------------------------
 
-# Um settings.json e os hooks, compartilhados por todos os perfis.
+# A base do settings.json vira um arquivo local; os hooks são links.
 t_claude_settings_e_hooks() {
     load_all
     local items
@@ -356,9 +366,99 @@ t_claude_settings_e_hooks() {
     assert_contains "${items}" "settings.json -> .claude/settings.json" "settings"
     assert_contains "${items}" "hooks/guard-git.sh -> .claude/hooks/guard-git.sh" "hook"
     install_module claude_items
-    assert_link_to "${HOME}/.claude/settings.json" "${REPO_ROOT}/claude/settings.json"
+    [[ -f "${HOME}/.claude/settings.json" && ! -L "${HOME}/.claude/settings.json" ]] || fail "settings.json deveria ser arquivo local"
+    assert_eq "$(cat "${HOME}/.claude/CLAUDE.md")" "@${REPO_ROOT// /\\ }/claude/common.md" "import do comum"
     assert_link_to "${HOME}/.claude/hooks/guard-git.sh" "${REPO_ROOT}/claude/hooks/guard-git.sh"
     assert_eq "${COUNT_ERRORS}" 0 "erros"
+}
+
+# ----------------------------------------------------------------------
+# Arquivos locais da máquina (CLAUDE.md e settings.json)
+# ----------------------------------------------------------------------
+
+# Repo falso com a parte comum, para poder mudar a base.
+fake_common() { # <json-da-base>
+    REPO="${SANDBOX}/repo"
+    mkdir -p "${REPO}/claude"
+    printf 'comum\n' > "${REPO}/claude/common.md"
+    printf '%s\n' "$1" > "${REPO}/claude/settings.json"
+    unset _DOTFILES_COMMON_LOADED REPO_DIR BACKUP_DIR
+    REPO_DIR="${REPO}"
+    # shellcheck source=SCRIPTDIR/../lib/common.sh
+    source "${REPO_ROOT}/lib/common.sh"
+    # shellcheck source=SCRIPTDIR/../lib/claude-local.sh
+    source "${REPO_ROOT}/lib/claude-local.sh"
+    mkdir -p "${HOME}/.claude"
+}
+
+put_settings() { local_install settings "${REPO}/claude/settings.json" "${HOME}/.claude/settings.json" >/dev/null; }
+put_memory() { local_install import "${REPO}/claude/common.md" "${HOME}/.claude/CLAUDE.md" >/dev/null; }
+setting() { jq -c "$1" "${HOME}/.claude/settings.json"; }
+
+t_local_import() {
+    fake_common '{}'
+    local md="${HOME}/.claude/CLAUDE.md" line="@${REPO}/claude/common.md"
+    # link antigo, já quebrado pelo rename no repo
+    ln -s "${REPO}/claude/CLAUDE.md" "${md}"
+    put_memory
+    [[ -f "${md}" && ! -L "${md}" ]] || fail "deveria virar arquivo"
+    assert_eq "$(cat "${md}")" "${line}" "só o import"
+    # o que é da máquina fica; o import de um clone que mudou de lugar é trocado
+    printf '@/antigo/claude/common.md\n\n## Só desta máquina\n' > "${md}"
+    put_memory
+    assert_eq "$(cat "${md}")" "${line}"$'\n\n## Só desta máquina' "import corrigido"
+    assert_eq "${COUNT_BACKED_UP}" 1 "backup do arquivo alterado"
+    put_memory
+    assert_eq "${COUNT_BACKED_UP}" 1 "2ª execução não grava"
+    local_uninstall import "${REPO}/claude/common.md" "${md}" >/dev/null
+    assert_eq "$(cat "${md}")" "## Só desta máquina" "uninstall tira só o import"
+}
+
+t_local_settings_tres_vias() {
+    command -v jq >/dev/null || skip "jq ausente"
+    fake_common '{"theme":"dark","old":1,"window":1,"permissions":{"allow":["a","b"]}}'
+    local file="${HOME}/.claude/settings.json"
+    put_settings
+    assert_eq "$(setting .theme)" '"dark"' "cópia inicial"
+    jq '.theme = "light" | .mine = true | .permissions.allow += ["local"]' "${file}" > "${file}.new"
+    mv "${file}.new" "${file}"
+    printf '%s\n' '{"theme":"dark","window":2,"added":3,"permissions":{"allow":["a","c"]}}' > "${REPO}/claude/settings.json"
+    put_settings
+    assert_eq "$(setting .theme)" '"light"' "a máquina prevalece"
+    assert_eq "$(setting .mine)" true "chave local fica"
+    assert_eq "$(setting .window)" 2 "mudança da base chega"
+    assert_eq "$(setting .added)" 3 "chave nova chega"
+    assert_eq "$(setting '.old // "fora"')" '"fora"' "chave retirada da base sai"
+    assert_eq "$(setting .permissions.allow)" '["a","local","c"]' "listas: soma e remoção"
+    # o que a máquina apagou não volta
+    jq 'del(.added)' "${file}" > "${file}.new" && mv "${file}.new" "${file}"
+    put_settings
+    assert_eq "$(setting '.added // "fora"')" '"fora"' "apagado localmente"
+}
+
+t_local_settings_converte_link() {
+    command -v jq >/dev/null || skip "jq ausente"
+    fake_common '{"theme":"dark"}'
+    local file="${HOME}/.claude/settings.json"
+    ln -s "${REPO}/claude/settings.json" "${file}"
+    put_settings
+    [[ -f "${file}" && ! -L "${file}" ]] || fail "deveria virar arquivo"
+    assert_eq "$(setting .theme)" '"dark"' "conteúdo preservado"
+    assert_eq "$(cat "${REPO}/claude/settings.json")" '{"theme":"dark"}' "repo intacto"
+}
+
+t_local_dry_run_e_json_invalido() {
+    command -v jq >/dev/null || skip "jq ausente"
+    fake_common '{"theme":"dark"}'
+    local before
+    before="$(snapshot "${HOME}")"
+    DRY_RUN=1
+    put_settings; put_memory
+    assert_eq "$(snapshot "${HOME}")" "${before}" "dry-run não grava"
+    DRY_RUN=0
+    printf '{ruim' > "${HOME}/.claude/settings.json"
+    if put_settings 2>/dev/null; then fail "JSON inválido deveria falhar"; fi
+    assert_eq "$(cat "${HOME}/.claude/settings.json")" '{ruim' "arquivo intacto"
 }
 
 # Perfil extra: ~/.claude-<nome>, mesmos itens; sem nome, só o default.
@@ -616,5 +716,9 @@ run_test "claude: permissions protegem settings, hooks e .env" t_claude_permissi
 run_test "TEST-011 settings.json válidos"               t011_settings_json_validos
 run_test "TEST-011b validador JSON sensível"           t011b_validador_json_sensivel
 run_test "TEST-016 claude grava através do link"        t016_claude_grava_atraves_do_link
+run_test "local: import do CLAUDE.md"                      t_local_import
+run_test "local: settings em três vias"                   t_local_settings_tres_vias
+run_test "local: settings converte link"                  t_local_settings_converte_link
+run_test "local: dry-run e JSON inválido"                 t_local_dry_run_e_json_invalido
 
 finish_tests

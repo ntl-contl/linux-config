@@ -142,7 +142,7 @@ t_gitignore_excecoes_claude() {
         .dotfiles-backup/20260101-000000-1/.bashrc chave.key
     )
     allowed=(
-        claude/CLAUDE.md claude/agents/novo.md claude/skills/nova/SKILL.md
+        claude/common.md claude/agents/novo.md claude/skills/nova/SKILL.md
         claude/skills/nova/references/ref.md
         claude/settings.json claude/hooks/novo.sh
         tmux/tmux.conf bash/bashrc bash/devenv install.sh
